@@ -1,0 +1,26 @@
+# Start:   docker compose up -d
+# Update:  docker compose up -d --build
+name: mytv
+
+services:
+  mytv:
+    build: .
+    image: mytv
+    restart: unless-stopped
+    ports:
+      - "8787:8787"          # the first number is the port you type in the browser
+    environment:
+      TZ: Europe/Brussels    # for the TV guide and recordings
+      # The address of this computer in your home. Needed for the QR codes when you open MyTV as localhost.
+      # MYTV_ADDRESS: 192.168.1.20:8787
+    volumes:
+      - data:/data           # accounts, settings and recordings
+      # Your own folders go before the colon, on Windows for example D:/Films:/media/films
+      - ./films:/media/films
+      - ./shows:/media/shows
+    stop_grace_period: 20s
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:

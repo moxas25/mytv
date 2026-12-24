@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b2447">
+<meta name="robots" content="noindex">
+<title>Send to the TV | MyTV</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="main" class="sendpage"></main>
+<div id="toast" role="status" aria-live="polite"></div>
+<noscript>MyTV needs JavaScript to run.</noscript>
+<script type="module">
+import { h } from "./lib.js";
+import { uploader } from "./upload.js";
+const key = decodeURIComponent(location.hash.slice(1));
+const main = document.getElementById("main");
+const show = (...kids) => main.replaceChildren(h("h1", null, "Send to the TV"), ...kids);
+try {
+  const r = await fetch("/api/share/hello", { headers: key ? { "X-Share-Key": key } : {} });
+  const d = await r.json();
+  if (r.ok) show(h("p", { className: "quiet" }, `Photos, videos and music you choose show up in ${d.name}'s MyTV, under Share.`), uploader({ key }));
+  else show(h("p", null, "This link has expired. Open Share on the TV again and scan the new code."));
+} catch {
+  show(h("p", null, "Can't reach the computer. Check that this phone is on the same wifi, then load this page again."));
+}
+</script>
+</body>
+</html>

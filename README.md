@@ -1,0 +1,259 @@
+# MyTV
+
+Your own media server: films, shows and live IPTV channels in one app. It runs on your computer and you watch in the browser on any device in your home.
+
+Choose how you want to run it:
+
+- [On your computer](#on-your-computer): Windows, Linux or macOS, double-click and go
+- [With Docker](#with-docker): on a server or NAS
+- [On Kubernetes](#on-kubernetes)
+- [As a TV box](#make-a-tv-box-of-a-mini-pc): a mini PC that only shows MyTV
+
+## On your computer
+
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. In the Windows installer, tick **Add python.exe to PATH**.
+2. Unzip this folder and double-click `start.bat` (Linux and macOS: `bash start.sh`). The first start downloads what it needs, including ffmpeg.
+3. Open `http://localhost:8787` and make your account. The first account manages the server, so do this right away.
+4. For your phone or TV, open the second address that the window shows, for example `http://192.168.1.20:8787`. If Windows asks about the firewall, allow **private networks**.
+
+MyTV works as long as that window is open.
+
+## With Docker
+
+You need Docker with Compose, for example [Docker Desktop](https://www.docker.com/products/docker-desktop/) on Windows.
+
+1. Open `compose.yaml` and put your own folders in it. On Windows that looks like `D:/Films:/media/films`.
+2. In this folder, run:
+
+        docker compose up -d
+
+   The first time this builds the image, which takes a few minutes.
+3. Open `http://localhost:8787`, or the address of the server with `:8787` behind it, and make your account right away: the first account manages the server.
+4. In Settings, **Add a folder**, choose `/media/films` for films and `/media/shows` for shows.
+
+To update, replace the files of MyTV, keep your `compose.yaml`, and run `docker compose up -d --build`. To see what happens: `docker compose logs -f`.
+
+Without Compose:
+
+    docker build -t mytv .
+    docker run -d --name mytv --restart unless-stopped -p 8787:8787 -e TZ=Europe/Brussels -v mytv-data:/data -v /path/to/films:/media/films -v /path/to/shows:/media/shows mytv
+
+| Setting | What it does |
+| --- | --- |
+| `/data` | Accounts, settings, shared files and recordings. Always keep this in a volume. A Docker volume works better than a Windows folder. |
+| `/media` | Connect your films and shows here. Add `:ro` behind a folder that MyTV may only read. |
+| `TZ` | Your time zone, for the TV guide and recordings |
+| `MYTV_ADDRESS` | How other devices reach MyTV, for example `192.168.1.20:8787` or `https://tv.example.com`. Only needed when you open MyTV as `localhost` and want QR codes for phones. |
+
+- MyTV runs as user 1000, not as root. On Linux, user 1000 must be able to read your films, and to write there if you want to move videos into those folders.
+- Videos are converted by the processor. The mini PC functions (wifi, turning off, connecting a NAS from Settings) are not there; connect a NAS folder as a volume.
+
+## On Kubernetes
+
+1. Build the image and push it to your own registry:
+
+        docker build -t registry.example.com/mytv:2.0.0 .
+        docker push registry.example.com/mytv:2.0.0
+
+   For a cluster with both Intel and ARM machines: `docker buildx build --platform linux/amd64,linux/arm64 -t registry.example.com/mytv:2.0.0 --push .`
+
+   On one machine with k3s you can do without a registry: `docker save registry.example.com/mytv:2.0.0 | sudo k3s ctr images import -`
+2. Open `kubernetes/mytv.yaml` and change the lines marked with `<--`: the image, the size of the storage, and where your films are.
+3. Start it and look up the address:
+
+        kubectl apply -f kubernetes/mytv.yaml
+        kubectl -n mytv get pods,service
+
+4. Open that address and make your account right away.
+
+- Keep `replicas: 1`. Two copies can't share the database, and would both record.
+- The file has an example for an Ingress with https at the bottom.
+- Films are connected read-only. Remove `readOnly: true` if you want to move videos into those folders.
+- To update, push an image with a new number, change it in the file and run `kubectl apply` again.
+
+## Coming from Kijkkast
+
+Until version 2 this program was called Kijkkast. Accounts, settings, what everyone watched and recordings come along. Close Kijkkast first.
+
+- **On your computer**: unzip MyTV in a new folder, copy the folder `data` from the old one into it, and start MyTV.
+- **With Docker**: put the old `data` folder next to `compose.yaml`, name it `old`, and run this before the first start:
+
+        docker compose build
+        docker compose run --rm --no-deps -u root --entrypoint sh -v ./old:/old:ro mytv -c "cp -r /old/. /data/ && chown -R 1000:1000 /data"
+        docker compose up -d
+
+  Your films have another path in the container. Add their folders in Settings again and remove the old ones; what you watched in them starts over.
+- **TV box**: follow steps 4 and 5 of [Make a TV box](#make-a-tv-box-of-a-mini-pc). The installer takes everything over.
+
+## Open it on other devices
+
+The address for your phone, tablet and other computers is in the top right corner of every page, for example `192.168.1.30:8787`. Click it for a code that your phone can scan.
+
+### A name instead of the IP address
+
+Settings, **Address**: enter a name such as `tv.home`, and every page shows that name. MyTV checks whether the name leads to this computer.
+
+- The name has to exist in your network first. In your router or DNS server (Pi-hole, AdGuard Home), add a local DNS record that points `tv.home` to the IP address of this computer. Also give the computer a fixed IP address there, or the name stops working when the address changes.
+- Many computers already have a name like `my-pc.local`. If that works, Settings offers it with one button and you don't have to set anything up.
+- You still type the port, as in `tv.home:8787`. To lose it, start MyTV with `--port 80` (with Docker: `"80:8787"` in `compose.yaml`), or put a reverse proxy in front of it. MyTV notices when the name works without a port.
+
+## Add your films and shows
+
+Settings, **Add a folder**. Use one folder for films and another for shows. Names like these work best:
+
+    Films/Night Train (2021).mkv
+    Shows/De Polder/Season 1/De Polder S01E02.mkv
+
+**Films & shows** has everything together, with a filter for films, shows and genre. The big picture on Home shows titles from your own collection that you have not watched yet. With a free TMDB key (Settings, **Posters and descriptions**) you get real posters, large pictures, descriptions and genres; without one, MyTV uses a frame from the video.
+
+Subtitles next to a video are picked up when the name starts the same: `Night Train (2021).nl.srt`. New files are found every half hour, or with **Look for new files**.
+
+For posters, descriptions and episode names, make a free API key at [themoviedb.org](https://www.themoviedb.org/settings/api) and paste it in Settings.
+
+### USB drives and a NAS
+
+**Settings**, **USB and NAS** shows every USB drive that is plugged in. Press **Add films or shows** next to it and choose the folder. For a NAS, press **Connect a NAS**, enter its address (for example `192.168.1.20`) and the user name and password of the NAS, and choose a shared folder. The NAS must have SMB (Windows file sharing) switched on, version 2 or 3; nearly every NAS has.
+
+- When a drive is unplugged or the NAS is off, its films stay in the list, with everyone's place in them. They play again as soon as it is back, and MyTV then looks for new files by itself.
+- On a TV box, MyTV only reads USB drives and a NAS. You can pull out a USB drive at any time, but recordings and moved videos can't be saved on them.
+- The password of the NAS is kept readable in the `data` folder, because MyTV has to sign in with it again. A user on the NAS that may only read the film folder is the safest choice.
+
+## Add IPTV
+
+Settings, **Add IPTV**. Use what your provider gave you:
+
+- **M3U playlist**: an address or a file. The TV guide in the playlist is used by itself.
+- **Xtream login**: server address, username and password. The guide comes along.
+
+You can enter another XMLTV guide address if the provider has none. Channels and guide refresh twice a day. MyTV contains no channels; use a subscription or playlist that you may watch.
+
+Two people on the same channel share one connection to the provider. Two people on different channels use two.
+
+### Folders, categories and flags
+
+- **Live TV**, **Folders**: one folder for every IPTV list you added in Settings. Open one to see its channels. An administrator can rename a folder with the pencil.
+- **Live TV**, **Categories**: the groups that the provider made inside the lists, such as Sport or News.
+
+An administrator can press the small flag on a folder to give it a flag; every channel in it shows that flag. A category can have its own flag, which then goes before the one of the folder. **Add flags by name** does it for every name with a country in it. Flags stay when a playlist refreshes.
+
+### Satellite TV
+
+MyTV has no satellite reception of its own, but it can show channels from a program that has, such as [Tvheadend](https://tvheadend.org) on Linux. You need a dish and a DVB-S2 tuner (USB, card or SAT>IP). Add the playlist address of that program with **Add IPTV**, for example `http://192.168.1.30:9981/playlist`, and `http://192.168.1.30:9981/xmltv/channels` as the TV guide address.
+
+### Record
+
+- From the guide: choose a programme, **Record**. It starts 2 minutes early and stops 5 minutes late.
+- A whole show: choose one of its programmes in the guide, **Record every episode**. New episodes are planned as soon as they are in the guide, and move along when the guide changes. Repeats are skipped when the guide says which episode it is. Under **Recordings** you see the shows and can stop them.
+- While watching: the round button at the bottom. Record this programme, or 30 minutes to 4 hours.
+- Without a guide: **Live TV**, **Recordings**, **Record at a set time**.
+
+Nobody has to watch, but the computer must be on and MyTV must be running. A PC that is asleep does not wake up for a recording; while recording, MyTV keeps it awake. After a crash or restart a recording goes on, with a gap.
+
+A recording uses one connection to your provider. If you only have one, you can watch the channel that is being recorded, but no other channel. When a recording starts, it goes before someone who watches another channel. Settings shows how many streams the provider allows, and you can set it yourself.
+
+An hour takes about 2 to 4 GB. Recordings are kept in `data/recordings`, on a TV box in `/srv/media/Recordings`. Settings can change that.
+
+## Share from your phone
+
+Open **Share** on the TV or computer and scan the QR code with your phone (same wifi). A page opens where you choose photos, videos or music, and they show up on the TV. No account is needed for sending; the code works for two hours and can only be used to send.
+
+If the page does not open on the phone, choose **The page does not open** under the code, or allow Python on private networks in the Windows firewall.
+
+The files are kept in `data/shared`. You can also put files in that folder yourself. Everyone with an account can see them.
+
+To keep a shared video as a film or an episode, an administrator presses **Move** under it, chooses the folder and checks the name. MyTV puts the file in that folder with the right name and looks up the poster. It works for recordings too.
+
+## Make it yours
+
+Settings, **This screen**. These choices belong to the TV, computer or phone you are looking at:
+
+- **Layout**: the menu on top, or **TV mode** with icons on the left and a big picture that follows the film you select. TV mode needs a wide screen; a phone keeps its own menu.
+- **When it turns on**: start on Home, or on **Live TV** with the channel you watched last. **Back** then shows the channel list.
+- **Ask who is watching when it turns on**: everyone picks their own name first. Someone who has not used this screen before enters their password once. When this is off, MyTV starts with the person under **Starts with**.
+
+Settings, **Colors**: choose one of the ready-made looks, or your own background and accent. Colors and your picture belong to you, so you see them on every screen where you sign in.
+
+Anyone at a screen can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
+
+## Watching shows
+
+- **Continue watching** on Home has what you watched last at the front: the episode you were in, or the next one. Point at a card and press the cross to remove it, or use the button on the page of the show. It comes back when you watch it again.
+- **New episodes** shows episodes that were added to shows you are watching or made a favourite.
+- **Next episode**: near the end you see which one is next and when it starts. Choose **Stop after this one** if you want to stop there. After 4 episodes in a row that nobody touched, MyTV asks if you are still watching.
+- **Skip intro**: MyTV finds the opening by comparing the sound of the episodes in a season, so it needs at least two of them. The first time you play a season this can take a minute. Chapters named "Intro" in the file are used too.
+- **Languages**: the sound track and subtitles you choose while watching an episode are remembered for that show, for each person.
+- **Missing episodes**: with a TMDB key, the page of a show can list the episodes you don't have, and tells when the next one comes out.
+- **History** is in the menu under your name.
+
+Skipping intros by itself and the question if you are still watching can be changed in Settings, **This screen**.
+
+## With a remote control
+
+On a TV box, everything works with the arrows, OK and Back of a remote or small keyboard. When you have to type, a keyboard appears on the screen; on the Search page it stands next to the results, also on a PC. There you can search only films, only shows or only live TV. For another screen, such as a smart TV or a PC behind the TV, turn on **Use this screen with a remote** in Settings, under **This screen**.
+
+While a film plays, **down** goes to the buttons (subtitles, sound, quality) and **up** back to the picture. While you watch a channel, up and down change the channel and **OK** goes to the buttons.
+
+## Keys in the player
+
+| Key | What it does |
+| --- | --- |
+| Space or Enter | Play, pause |
+| Left, Right | 10 seconds back or forward |
+| Up, Down | Previous or next channel; volume for films |
+| F, M, N, Esc | Full screen, sound, next episode, back |
+
+## Make a TV box of a mini PC
+
+A mini PC that turns on, starts MyTV full screen and shows nothing else. This erases the mini PC.
+
+1. Download the "netinst" image of [Debian 13](https://www.debian.org/distrib/netinst) (amd64) and write it to a USB stick, for example with Rufus. Start the mini PC from the stick.
+2. In the installer, choose your own keyboard and leave the **root password empty**, so your account can manage the computer. At **Software selection**, turn every desktop off and leave **SSH server** and **standard system utilities** on.
+3. Log in on the mini PC and type `ip a` to see its address, for example 192.168.1.30.
+4. On your Windows PC, open PowerShell in the MyTV folder and send the package (use your own name and address):
+
+        scp mytv.zip mo@192.168.1.30:
+        ssh mo@192.168.1.30
+
+5. Then, on the mini PC:
+
+        sudo apt install -y unzip
+        unzip -o mytv.zip
+        sudo bash mytv/box/install.sh
+        sudo reboot
+
+What you get:
+
+- The server and the picture start by themselves, and start again within seconds after a crash. When something freezes, that takes a minute or two.
+- **Turn off** and **Restart** are in the menu on the TV. An administrator can also do it from a phone, in Settings.
+- **Wifi** is in Settings, and on the sign-in screen, so you can always get online.
+- Films go in `/srv/media/Films` and shows in `/srv/media/Shows`. Add those folders in Settings.
+- Anyone at the TV can turn it off and change the wifi, also without signing in.
+- Ctrl+Alt+F2 gives the ordinary Linux screen, Ctrl+Alt+F1 goes back.
+
+To update, do steps 4 and 5 again. Films, accounts and settings stay. To see what happened after a problem: `journalctl -u mytv -u mytv-screen`.
+
+These functions are off on an ordinary computer, so nobody can shut down your PC from a phone.
+
+## Good to know
+
+- Videos your browser can play are sent as they are. Others are converted while you watch, with your graphics card when possible. Settings shows which one is used.
+- Subtitles that are pictures (PGS, VobSub) are not supported.
+- Not in this version: music, Chromecast, and films or series from an IPTV provider.
+- The app has no https. Use it on your home network, or from outside through a VPN such as Tailscale or WireGuard. Don't open its port to the internet.
+- Everything MyTV knows is in the `data` folder: accounts, what you watched, and your IPTV login, which is stored readable. Don't share that folder. To update, replace the other files and keep `data`.
+
+## Options
+
+    start.bat --port 9000          another port
+    start.bat --host 127.0.0.1     only this computer
+
+`MYTV_DATA` sets another data folder, `MYTV_FFMPEG` another ffmpeg. You can move the data folder to another place or computer; MyTV finds its own files again.
+
+## For developers
+
+Python with FastAPI and SQLite in `mytv/`, plain JavaScript without a build step in `web/`. The container is made by `Dockerfile`, the TV box by `box/install.sh`.
+
+    python -m unittest discover tests     tests for names, playlists and guides
+    python tests/fake_iptv.py             a pretend IPTV provider with test channels (needs ffmpeg)
+
+Includes hls.js (Apache 2.0), flag-icons (MIT) and the Archivo typeface (OFL); licences are in `web/vendor`.

@@ -1,0 +1,14 @@
+# Personal: accounts, settings, IPTV logins and recordings. Never put these online.
+data/
+iptv-lists/
+*.m3u
+*.m3u8
+
+# Made on your own computer
+.venv/
+__pycache__/
+*.pyc
+/films/
+/shows/
+/old/
+*.zip

@@ -1,0 +1,32 @@
+# The picture on the TV: one full-screen browser instead of a desktop.
+[Unit]
+Description=MyTV on the TV
+Wants=mytv.service dbus.socket systemd-logind.service
+After=mytv.service systemd-user-sessions.service plymouth-quit-wait.service dbus.socket systemd-logind.service getty@tty1.service
+Before=graphical.target
+Conflicts=getty@tty1.service
+ConditionPathExists=/dev/tty0
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=mytv
+PAMName=mytv-screen
+# Also start when no keyboard or remote is plugged in yet.
+Environment=WLR_LIBINPUT_NO_DEVICES=1 XDG_SESSION_TYPE=wayland
+ExecStart=/bin/sh /opt/mytv/box/start-screen.sh
+Restart=always
+RestartSec=2
+TimeoutStopSec=5
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+
+[Install]
+WantedBy=graphical.target

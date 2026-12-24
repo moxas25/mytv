@@ -1,0 +1,2 @@
+# Every partition on a USB drive with files on it is opened by mytv-usb@.service.
+ACTION!="remove", SUBSYSTEM=="block", SUBSYSTEMS=="usb", ENV{ID_FS_USAGE}=="filesystem", TAG+="systemd", ENV{SYSTEMD_WANTS}+="mytv-usb@$kernel.service"

@@ -1,0 +1,25 @@
+# The server. Starts with the box, and starts again within seconds when it stops or hangs.
+[Unit]
+Description=MyTV server
+After=network.target dbus.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=notify
+User=mytv
+WorkingDirectory=/opt/mytv
+Environment=MYTV_BOX=1 MYTV_DATA=/var/lib/mytv/data MYTV_FFMPEG=/usr/bin/ffmpeg PYTHONUNBUFFERED=1
+ExecStart=/opt/mytv/.venv/bin/python run.py
+Restart=always
+RestartSec=2
+# The server says "still here" every 10 seconds. After a minute of silence it is stuck.
+WatchdogSec=60
+TimeoutStartSec=120
+TimeoutStopSec=15
+KillMode=mixed
+NoNewPrivileges=yes
+ProtectSystem=full
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

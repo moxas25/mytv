@@ -1,0 +1,141 @@
+# MyTV on Kubernetes:  kubectl apply -f kubernetes/mytv.yaml
+# Change the lines marked with <-- first.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mytv
+---
+# Accounts, settings and recordings. Use storage of one node or block storage: the database does not work well on NFS.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mytv-data
+  namespace: mytv
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 50Gi          # <-- an hour of recording takes 2 to 4 GB
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mytv
+  namespace: mytv
+  labels:
+    app: mytv
+spec:
+  replicas: 1                # not more: the database and the recordings belong to one MyTV
+  strategy:
+    type: Recreate           # stop the old one before the new one opens the database
+  selector:
+    matchLabels:
+      app: mytv
+  template:
+    metadata:
+      labels:
+        app: mytv
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mytv
+          image: registry.example.com/mytv:2.0.0   # <-- the image you built and pushed
+          env:
+            - name: TZ
+              value: Europe/Brussels
+            # Only needed when the QR codes show the wrong address.
+            # - name: MYTV_ADDRESS
+            #   value: https://tv.example.com
+          ports:
+            - name: http
+              containerPort: 8787
+          startupProbe:
+            httpGet: {path: /api/ping, port: http}
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: /api/ping, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet: {path: /api/ping, port: http}
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 4
+          resources:
+            requests: {cpu: 200m, memory: 512Mi}
+            limits: {memory: 3Gi}   # converting a 4K film takes a lot
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+            - {name: media, mountPath: /media, readOnly: true}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: mytv-data
+        - name: tmp
+          emptyDir: {}
+        - name: media
+          nfs:                      # <-- the folder with your films and shows on a NAS
+            server: 192.168.1.20
+            path: /volume1/media
+          # Or a folder on the node itself:
+          # hostPath:
+          #   path: /srv/media
+          #   type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mytv
+  namespace: mytv
+spec:
+  type: LoadBalancer         # <-- no load balancer? Use NodePort, or ClusterIP with the Ingress below
+  selector:
+    app: mytv
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+# Only if you have an ingress controller: remove the # signs, and make the Service ClusterIP.
+# apiVersion: networking.k8s.io/v1
+# kind: Ingress
+# metadata:
+#   name: mytv
+#   namespace: mytv
+#   annotations:
+#     nginx.ingress.kubernetes.io/proxy-body-size: "0"          # large files from phones
+#     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
+#     nginx.ingress.kubernetes.io/proxy-buffering: "off"
+# spec:
+#   ingressClassName: nginx
+#   rules:
+#     - host: tv.example.com
+#       http:
+#         paths:
+#           - path: /
+#             pathType: Prefix
+#             backend:
+#               service:
+#                 name: mytv
+#                 port:
+#                   name: http
+#   tls:
+#     - hosts: [tv.example.com]
+#       secretName: mytv-tls

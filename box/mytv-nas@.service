@@ -1,0 +1,13 @@
+# Connects a folder of a NAS. MyTV starts it and says in /var/lib/mytv/data/nas/<number>.json to what.
+[Unit]
+Description=NAS folder %i for MyTV
+StartLimitIntervalSec=0
+Before=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /opt/mytv/box/storage.py nas-on %i
+ExecStopPost=/usr/bin/python3 /opt/mytv/box/storage.py nas-off %i
+TimeoutStartSec=60
+TimeoutStopSec=15

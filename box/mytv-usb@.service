@@ -1,0 +1,12 @@
+# Opens a USB drive for MyTV when it is plugged in (see 90-mytv-usb.rules), and lets go when it is pulled out.
+[Unit]
+Description=USB drive %i for MyTV
+BindsTo=dev-%i.device
+After=dev-%i.device local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /opt/mytv/box/storage.py usb-on %i
+ExecStopPost=/usr/bin/python3 /opt/mytv/box/storage.py usb-off %i
+TimeoutStartSec=60

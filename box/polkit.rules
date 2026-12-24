@@ -1,0 +1,18 @@
+// What MyTV may do on this box without being root: turn it off, restart it, use wifi and connect a NAS.
+polkit.addRule(function (action, subject) {
+  var allowed = [
+    "org.freedesktop.login1.power-off",
+    "org.freedesktop.login1.power-off-multiple-sessions",
+    "org.freedesktop.login1.reboot",
+    "org.freedesktop.login1.reboot-multiple-sessions",
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.enable-disable-wifi",
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.settings.modify.own"
+  ];
+  // Connecting a NAS folder: only these services, and nothing else of the system.
+  if (subject.user == "mytv" && action.id == "org.freedesktop.systemd1.manage-units" &&
+      /^mytv-nas@[0-9]+\.service$/.test(action.lookup("unit")) && ["start", "stop", "restart"].indexOf(action.lookup("verb")) >= 0) return polkit.Result.YES;
+  if (subject.user == "mytv" && allowed.indexOf(action.id) >= 0) return polkit.Result.YES;
+});
