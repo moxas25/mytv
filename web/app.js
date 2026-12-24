@@ -615,7 +615,8 @@ async function settings() {
     was = st.scan.scanning;
   }
   const out = h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), themePanel(me), account(), box && boxSettings(dialog, form), addressPanel(showAddress), src, libs, disks.panel, info, people,
-    h("p", { className: "small quiet" }, `MyTV ${s.version}. Videos that need converting use the ${s.encoder}.`));
+    h("p", { className: "small quiet" }, `MyTV ${s.version}. Videos that need converting use the ${s.encoder}.`),
+    !tv && h("p", { className: "small quiet" }, "Do you like MyTV? ", h("a", { className: "link", href: "https://github.com/sponsors/moxas25", target: "_blank", rel: "noopener" }, "Support it on GitHub")));
   out.addEventListener("shown", () => { tick(); poll = setInterval(tick, 2000); });
   return out;
 }

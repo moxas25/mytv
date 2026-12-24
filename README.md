@@ -249,6 +249,10 @@ These functions are off on an ordinary computer, so nobody can shut down your PC
 
 `MYTV_DATA` sets another data folder, `MYTV_FFMPEG` another ffmpeg. You can move the data folder to another place or computer; MyTV finds its own files again.
 
+## Support MyTV
+
+MyTV is free to use. If you like it, you can [sponsor it on GitHub](https://github.com/sponsors/moxas25).
+
 ## For developers
 
 Python with FastAPI and SQLite in `mytv/`, plain JavaScript without a build step in `web/`. The container is made by `Dockerfile`, the TV box by `box/install.sh`.
