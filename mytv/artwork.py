@@ -12,6 +12,7 @@ from . import db, ff
 WHICH = {"poster": "own_poster", "backdrop": "own_backdrop"}
 WIDEST = {"poster": 1000, "backdrop": 1920}
 MOST = 30 * 1024 * 1024
+MOST_SAVER = 300
 AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"  # many sites refuse anything else
 
 
@@ -58,22 +59,50 @@ def fetch(url: str) -> bytes:
     return data
 
 
-def save(iid: int, which: str, data: bytes):
+def _jpg(data: bytes, out: Path, scale: str):
+    """Checks a picture and writes it as a JPG, without the place and time that phones put in their photos."""
     if len(data) > MOST:
         raise ArtError("This picture is too big. The limit is 30 MB.")
     if not (ext := kind_of(data)):
         raise ArtError("This is not a picture that MyTV can use. Choose a JPG, PNG or WebP.")
-    mark = secrets.token_hex(4)
-    raw, out = db.IMAGES / f"in-{mark}{ext}", db.IMAGES / f"own-{which}-{iid}-{mark}.jpg"
+    raw = db.IMAGES / f"in-{secrets.token_hex(4)}{ext}"
     try:
         raw.write_bytes(data)
-        r = ff.run(["-loglevel", "error", "-y", "-i", str(raw), "-frames:v", "1", "-vf", f"scale='min({WIDEST[which]},iw)':-2:flags=area,format=yuvj420p", "-q:v", "2", str(out)], timeout=60)
+        r = ff.run(["-loglevel", "error", "-y", "-i", str(raw), "-map_metadata", "-1", "-frames:v", "1", "-vf", f"{scale}:flags=area,format=yuvj420p", "-q:v", "2", str(out)], timeout=60)
         if r.returncode or not out.exists():
             out.unlink(missing_ok=True)
             raise ArtError("This picture can't be opened. It may be damaged. Try a JPG or PNG.")
     finally:
         raw.unlink(missing_ok=True)
+
+
+def save(iid: int, which: str, data: bytes):
+    out = db.IMAGES / f"own-{which}-{iid}-{secrets.token_hex(4)}.jpg"
+    _jpg(data, out, f"scale='min({WIDEST[which]},iw)':-2")
     _put(iid, which, str(out))
+
+
+def _fit(side: int) -> str:
+    return f"scale='min({side},iw)':'min({side},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
+
+
+def add_saver(uid: int, data: bytes) -> int:
+    """A picture for someone's screensaver, plus a small one for the overview."""
+    if db.val("SELECT COUNT(*) FROM saver_pics WHERE user_id=?", uid) >= MOST_SAVER:
+        raise ArtError(f"You have {MOST_SAVER} pictures. Remove some first.")
+    db.SAVER.mkdir(parents=True, exist_ok=True)
+    name = f"{uid}-{secrets.token_hex(6)}.jpg"
+    _jpg(data, db.SAVER / name, _fit(2560))
+    _jpg((db.SAVER / name).read_bytes(), db.SAVER / f"small-{name}", _fit(480))
+    return db.run("INSERT INTO saver_pics(user_id,file,added) VALUES(?,?,?)", uid, name, int(time.time())).lastrowid
+
+
+def drop_saver(uid: int, pid: int | None = None):
+    """One picture, or everything of someone who goes away."""
+    for r in db.all("SELECT id,file FROM saver_pics WHERE user_id=? AND (? IS NULL OR id=?)", uid, pid, pid):
+        db.run("DELETE FROM saver_pics WHERE id=?", r["id"])
+        for n in (r["file"], f"small-{r['file']}"):
+            (db.SAVER / n).unlink(missing_ok=True)
 
 
 def remove(iid: int, which: str):

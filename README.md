@@ -218,7 +218,7 @@ The size, color and background belong to the screen you are looking at. You can 
 ## Sleep timer and screensaver
 
 - **Sleep timer**: in the player, the same button as subtitles. Stop after 30, 60 or 90 minutes, or after this film or episode. A minute before the end you can add 30 minutes. After that the screen stays dark until you touch something.
-- **Screensaver**: after 5 minutes without anyone touching anything, MyTV shows the banners of your own films and shows with a clock. Change the time or turn it off in Settings, **This screen**. On phones it is off.
+- **Screensaver**: after 5 minutes without anyone touching anything, MyTV shows pictures with a clock. In Settings, **Screensaver**, you choose the banners of your films and shows, your own pictures, or both, and see a preview. **Upload pictures** works from a phone too: they are only for you, and show up on every screen where you sign in. On phones the screensaver itself is off.
 
 ## Watching shows
 

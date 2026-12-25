@@ -9,6 +9,7 @@ from pathlib import Path
 DATA = Path(os.path.abspath(os.environ.get("MYTV_DATA") or Path(__file__).resolve().parent.parent / "data"))
 IMAGES = DATA / "images"
 SUBS = DATA / "subs"
+SAVER = DATA / "screensaver"  # pictures that people uploaded for it
 FOUND = DATA / "found-subs"  # downloaded by someone
 TRANSCODES = DATA / "transcodes"
 PLAYLISTS = DATA / "playlists"
@@ -109,6 +110,8 @@ CREATE TABLE IF NOT EXISTS reminders(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE, title TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL,
   UNIQUE(user_id, channel_id, start));
+CREATE TABLE IF NOT EXISTS saver_pics(             -- someone's own pictures for the screensaver
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, file TEXT NOT NULL, added INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS found_subs(             -- from OpenSubtitles
   id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, file_id INTEGER NOT NULL,
   lang TEXT NOT NULL, file TEXT NOT NULL, added INTEGER NOT NULL);
@@ -189,6 +192,8 @@ def init():
         run("ALTER TABLE users ADD COLUMN avatar TEXT")
         run("ALTER TABLE users ADD COLUMN theme TEXT")
         run("ALTER TABLE items ADD COLUMN logo TEXT")
+    if "saver" not in {r["name"] for r in all("PRAGMA table_info(users)")}:  # added in 2.6
+        run("ALTER TABLE users ADD COLUMN saver TEXT")
     if "own_poster" not in {r["name"] for r in all("PRAGMA table_info(items)")}:  # added in 2.4
         run("ALTER TABLE items ADD COLUMN own_poster TEXT")
         run("ALTER TABLE items ADD COLUMN own_backdrop TEXT")

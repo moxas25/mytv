@@ -40,6 +40,28 @@ class Art(unittest.TestCase):
         self.assertEqual(artwork.source(self.row(), "poster"), "tmdb")
         self.assertEqual(list(db.IMAGES.glob(f"own-*-{self.id}-*")), [])
 
+    def test_screensaver(self):
+        a, b = (db.run("INSERT INTO users(name,pw,created) VALUES(?,'x',1)", n).lastrowid for n in ("saver-a", "saver-b"))
+        f = db.IMAGES / "test.png"
+        ff.run(["-y", "-f", "lavfi", "-i", "color=red:s=64x40", "-frames:v", "1", str(f)])
+        pic = f.read_bytes()
+        f.unlink()
+        try:
+            one, two = artwork.add_saver(a, pic), artwork.add_saver(b, pic)
+            files = lambda: len(list(db.SAVER.iterdir()))  # noqa: E731
+            self.assertEqual(files(), 4)  # a big and a small one each
+            artwork.drop_saver(a, two)  # not theirs
+            self.assertEqual(files(), 4)
+            with self.assertRaises(artwork.ArtError):
+                artwork.add_saver(a, b"<html>")
+            with mock.patch.object(artwork, "MOST_SAVER", 1), self.assertRaisesRegex(artwork.ArtError, "Remove some"):
+                artwork.add_saver(a, pic)
+            artwork.drop_saver(a, one)
+            artwork.drop_saver(b)
+            self.assertEqual((files(), db.val("SELECT COUNT(*) FROM saver_pics")), (0, 0))
+        finally:
+            db.run("DELETE FROM users WHERE id IN (?,?)", a, b)
+
     def test_only_pictures(self):
         with mock.patch.object(ff, "run") as run:
             for bad in (b"", b"#EXTM3U\nfile:///etc/passwd", b"<html>", b"<svg xmlns='http://www.w3.org/2000/svg'/>", b"ffconcat version 1.0\nfile /etc/passwd"):

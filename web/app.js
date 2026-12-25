@@ -1,6 +1,6 @@
 // Pages and navigation.
 import { h, icon, api, toast, clock, length, store, logo, star, channelRow, endless, flag, marks, ui, picOf } from "./lib.js";
-import { saverFor, wait as saverWait, WAITS } from "./idle.js";
+import { saverFor, saverPanel } from "./idle.js";
 import { addTo, collectionCard, collectionPage, newCollection } from "./lists.js";
 import { findDialog, lookDialog, subsPanel } from "./subs.js";
 import { forget, loadReminders, remind, reminderOf, reminding } from "./remind.js";
@@ -573,7 +573,7 @@ async function settings() {
       h("button", { className: "btn", type: "button", onclick: switchPerson }, "Switch person"),
       h("button", { className: "btn", type: "button", onclick: changePassword }, "Change password"),
       h("button", { className: "btn", type: "button", onclick: signOut }, "Sign out")));
-  if (!me.is_admin) return h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), themePanel(me), account(), box && boxSettings(dialog, form), source());
+  if (!me.is_admin) return h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), saverPanel(), themePanel(me), account(), box && boxSettings(dialog, form), source());
   const [s, users] = await Promise.all([api("settings"), api("users")]);
   const del = (label, fn) => h("button", { className: "btn square", type: "button", "aria-label": label, title: label, onclick: fn }, icon("x"));
 
@@ -632,7 +632,7 @@ async function settings() {
     if (was && !st.scan.scanning) { was = false; if (!document.querySelector("dialog")) route(); }
     was = st.scan.scanning;
   }
-  const out = h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), themePanel(me), account(), box && boxSettings(dialog, form), addressPanel(showAddress), src, libs, disks.panel, info, subsPanel(s, route), people,
+  const out = h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), saverPanel(), themePanel(me), account(), box && boxSettings(dialog, form), addressPanel(showAddress), src, libs, disks.panel, info, subsPanel(s, route), people,
     h("p", { className: "small quiet" }, `MyTV ${s.version}. Videos that need converting use the ${s.encoder}.`), source(),
     !tv && h("p", { className: "small quiet" }, "Do you like MyTV? ", h("a", { className: "link", href: "https://github.com/sponsors/moxas25", target: "_blank", rel: "noopener" }, "Support it on GitHub")));
   out.addEventListener("shown", () => { tick(); poll = setInterval(tick, 2000); });
@@ -650,14 +650,12 @@ function screenPanel() {
   const flip = (title, text, on, fn) => h("div", { className: "row" }, h("label", { className: "check" }, h("input", { type: "checkbox", checked: on, onchange: e => fn(e.target.checked) }), h("span", null, title, h("span", { className: "small", style: { display: "block" } }, text))));
   const build = () => {
     const who = h("select", { "aria-label": "Starts with", style: { width: "auto" }, onchange: () => save({ start: +who.value }) }, (screen.people?.length ? screen.people : [me]).map(p => h("option", { value: p.id, selected: p.id === (screen.start ?? me.id) }, p.name)));
-    const pickWait = h("select", { "aria-label": "Screensaver", style: { width: "auto" }, onchange: () => store.set("saver", +pickWait.value) }, WAITS.map(([v, l]) => h("option", { value: v, selected: v === saverWait() }, v ? `After ${l}` : l)));
     return h("div", { className: "rows" },
       h("div", { className: "wide-only" }, row("Layout", "TV mode has icons on the left and is made for a remote", choice(layout(), [["top", "Menu on top"], ["tv", "TV mode"]], async v => { store.set("layout", v); applyLayout(); document.documentElement.classList.toggle("remote", remote()); await route(); main.querySelector(".wide-only [aria-pressed=true]")?.focus(); }))),
       row("When it turns on", "Live TV opens on the channel you watched last", choice(store.get("start", "home"), [["home", "Home"], ["live", "Live TV"]], v => store.set("start", v))),
       flip("Ask who is watching when it turns on", "Everyone picks their own name. When this is off, it starts with one person.", !!screen.ask, v => save({ ask: v })),
       !screen.ask && row("Starts with", screen.people?.length > 1 ? "" : "Others can be chosen here after they signed in on this screen once", who),
       screen.ask && flip("Let me in without my password", `On this screen, anyone can then choose ${me.name}.`, !!screen.open, v => save({ open: v })),
-      row("Screensaver", "Pictures from your own films and shows, when nobody touches anything", pickWait),
       row("Subtitles", "Their size, color and background", h("button", { type: "button", className: "btn", onclick: () => lookDialog() }, icon("subs"), "Change")),
       flip("Skip the intro by itself", "MyTV finds the opening by comparing the sound of the episodes in a season. When this is off, you get a button.", store.get("autoskip", false), v => store.set("autoskip", v)),
       flip("Ask if you are still watching", "After 4 episodes in a row without anyone touching the remote, mouse or screen.", store.get("still", true), v => store.set("still", v)),

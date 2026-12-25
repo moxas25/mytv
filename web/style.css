@@ -537,18 +537,30 @@ dialog.finding .found + p { margin-top: 12px; }
 dialog.reminder { margin: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) auto auto; width: min(420px, calc(100vw - 40px)); }
 dialog.reminder::backdrop { background: transparent; }
 dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; color: #fff; overflow: hidden; cursor: none; }
+.sshow { container-type: size; }
 .spic { position: absolute; inset: 0; opacity: 0; transition: opacity 2s; }
 .spic.on { opacity: 1; }
-.spic img { width: 100%; height: 100%; object-fit: cover; }
+.spic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.spic img.whole { object-fit: contain; }
+.spic img.blur { filter: blur(28px) brightness(.45); transform: scale(1.15); }
 .spic img.in { animation: near 18s linear both; }
 .spic img.out { animation: near 18s linear reverse both; }
 @keyframes near { from { transform: scale(1); } to { transform: scale(1.09); } }
-.saver::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(0, 0, 0, .7)); pointer-events: none; }
-.swords { position: absolute; z-index: 1; max-width: 42vw; text-shadow: 0 1px 12px rgba(0, 0, 0, .7); }
-.stime { font-size: clamp(34px, 5vw, 76px); font-weight: 700; font-stretch: 112%; line-height: 1; }
-.sname { margin-top: 10px; font-size: clamp(16px, 1.7vw, 26px); opacity: .85; }
+.sshow::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(0, 0, 0, .7)); pointer-events: none; }
+.swords { position: absolute; z-index: 1; max-width: 42cqw; text-shadow: 0 1px 12px rgba(0, 0, 0, .7); }
+.stime { font-size: min(5cqw, 76px); font-weight: 700; font-stretch: 112%; line-height: 1; }
+.sname { margin-top: .4em; font-size: min(1.8cqw, 26px); opacity: .85; }
 .saver.dark .swords { opacity: .22; }
-.saver.dark .stime { font-size: clamp(26px, 3vw, 44px); }
+.saver .stime { font-size: clamp(34px, 5cqw, 76px); }
+.saver .sname { font-size: clamp(16px, 1.7cqw, 26px); }
+.saver.dark .stime { font-size: clamp(26px, 3cqw, 44px); }
+.saverlook { margin: 22px 0; }
+.panel .sec > b { margin-right: auto; }
+.saverstage { position: relative; aspect-ratio: 16 / 9; width: 100%; border-radius: 6px; overflow: hidden; background: #000; color: #fff; border: 1px solid var(--line); }
+.saverpics { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.saverpics figure { position: relative; margin: 0; aspect-ratio: 16 / 10; border-radius: 4px; overflow: hidden; background: var(--dusk); }
+.saverpics img { width: 100%; height: 100%; object-fit: cover; }
+.saverpics .drop { display: grid; opacity: 1; top: 6px; left: auto; right: 6px; }
 
 /* ---- a phone as remote ---- */
 .phonebtn { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 17px; background: color-mix(in srgb, var(--dusk) 88%, transparent); color: var(--lamp); }

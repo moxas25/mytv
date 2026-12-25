@@ -369,6 +369,7 @@ def add_user(name: str = Body(), password: str = Body(), is_admin: bool = Body(F
 def delete_user(uid: int, u=Depends(admin)):
     if uid == u["id"]:
         bad("You can't remove your own account.")
+    artwork.drop_saver(uid)
     db.run("DELETE FROM users WHERE id=?", uid)
     return {"ok": True}
 
@@ -617,6 +618,15 @@ def image(iid: int, which: str, small: bool = False, _=Depends(user)):
     return FileResponse(p, headers={"Cache-Control": "private, max-age=3600"})
 
 
+async def _picture(request: Request) -> bytes:
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > artwork.MOST:
+            bad("This picture is too big. The limit is 30 MB.", 413)
+    return bytes(data)
+
+
 def _dressable(iid: int, which: str) -> int:
     if which not in artwork.WHICH:
         bad("Unknown image.", 404)
@@ -633,12 +643,7 @@ def _art_now(iid: int) -> dict:
 @app.put("/api/items/{iid}/art/{which}", dependencies=[Depends(admin)])
 async def art_upload(iid: int, which: str, request: Request):
     await asyncio.to_thread(_dressable, iid, which)
-    data = bytearray()
-    async for part in request.stream():
-        data += part
-        if len(data) > artwork.MOST:
-            bad("This picture is too big. The limit is 30 MB.", 413)
-    await asyncio.to_thread(artwork.save, iid, which, bytes(data))
+    await asyncio.to_thread(artwork.save, iid, which, await _picture(request))
     return await asyncio.to_thread(_art_now, iid)
 
 
@@ -820,9 +825,47 @@ def drop_collection(cid: int, u=Depends(user)):
     return {"ok": True}
 
 
+SAVERS = ("films", "own", "both")
+
+
+@app.get("/api/saver")
+def saver(u=Depends(user)):
+    """What someone's screensaver shows, and their own pictures."""
+    return {"source": db.val("SELECT saver FROM users WHERE id=?", u["id"]) or "films", "pics": [r["id"] for r in db.all("SELECT id FROM saver_pics WHERE user_id=? ORDER BY id DESC", u["id"])]}
+
+
+@app.post("/api/saver")
+def set_saver(source: str = Body(embed=True), u=Depends(user)):
+    if source not in SAVERS:
+        bad("Unknown choice.")
+    db.run("UPDATE users SET saver=? WHERE id=?", source, u["id"])
+    return {"ok": True}
+
+
+@app.put("/api/saver")
+async def saver_upload(request: Request, u=Depends(user)):
+    data = await _picture(request)
+    return {"id": await asyncio.to_thread(artwork.add_saver, u["id"], data)}
+
+
+@app.get("/api/saver/{pid}")
+def saver_picture(pid: int, small: bool = False, u=Depends(user)):
+    f = db.val("SELECT file FROM saver_pics WHERE id=? AND user_id=?", pid, u["id"])
+    p = f and db.SAVER / (f"small-{f}" if small else f)
+    if not p or not p.exists():
+        bad("This picture is gone.", 404)
+    return FileResponse(p, headers={"Cache-Control": "private, max-age=86400"})
+
+
+@app.delete("/api/saver/{pid}")
+def saver_drop(pid: int, u=Depends(user)):
+    artwork.drop_saver(u["id"], pid)
+    return {"ok": True}
+
+
 @app.get("/api/backdrops")
 def backdrops(_=Depends(user)):
-    """For the screensaver."""
+    """The banners, for the screensaver."""
     return db.all("SELECT id,title,year,pv FROM items WHERE kind IN ('movie','show') AND COALESCE(own_backdrop,backdrop,'')!='' ORDER BY RANDOM() LIMIT 40")
 
 
