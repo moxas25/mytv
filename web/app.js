@@ -11,6 +11,7 @@ import { applyLayout, layout, onLayout, otherRow, tvHome, tvMode } from "./tvmod
 import { applyTheme, themePanel } from "./theme.js";
 import { addressPanel, pill, showAddress as drawAddress } from "./address.js";
 import { face, pickFace, whoPage } from "./who.js";
+import { openRemote, remoteBtn, resumeRemote, setRemoteTv } from "./remote.js";
 import { tvScreen, powerMenu, wifiMenu, boxSettings } from "./box.js";
 import { sharePage, openShared, closeViewer } from "./share.js";
 
@@ -27,12 +28,12 @@ const meBtn = h("button", { className: "to at-me", type: "button", title: "You",
 nav.append(meBtn);
 /** The address of this MyTV, in the top corner of every page. */
 const time = h("b", { className: "clock" });
-main.before(h("div", { id: "address", className: "num" }, pill, time));
+main.before(h("div", { id: "address", className: "num" }, pill, remoteBtn, time));
 const tellTime = () => { time.textContent = clock(Date.now() / 1000); };
 tellTime();
 setInterval(tellTime, 5000);
 document.addEventListener("scroll", () => document.documentElement.classList.toggle("down", scrollY > 40), { passive: true });
-const showAddress = () => drawAddress(me || tv);
+const showAddress = () => { remoteBtn.tabIndex = remote() ? -1 : 0; return drawAddress(me || tv); }; // with arrow keys, it is in the menu under your name
 setInterval(() => document.hidden || showAddress(), 30000); // it changes with another wifi network
 
 let tv = false, box = false; // is this the TV box's own screen, and may this screen control the box
@@ -108,6 +109,7 @@ async function start() {
     if (r.tv && !tv) tvScreen();
     tv = !!r.tv; box = !!r.box;
     setTv(tv);
+    setRemoteTv(tv);
     document.documentElement.classList.toggle("tv", tv);
     powerBtn.hidden = !tv;
     screen = r.screen || {};
@@ -130,6 +132,8 @@ async function start() {
   document.documentElement.classList.toggle("remote", remote());
   nav.hidden = !me;
   showAddress();
+  remoteBtn.hidden = !me && !tv;
+  resumeRemote();
   if (me) return route();
   closePlayer();
   if (r.error) return main.replaceChildren(gate("MyTV", r.error, h("button", { className: "btn main", id: "retry", type: "button", onclick: start }, "Try again")));
@@ -140,7 +144,8 @@ async function start() {
       await api(r.setup ? "setup" : "login", { name: name.value, password: pw.value });
       await start();
     }, h("label", null, "Name", name), h("label", null, "Password", pw, r.setup && h("span", { className: "small" }, "At least 6 characters"))),
-    tv && h("div", { className: "boxbtns" }, h("button", { className: "btn", type: "button", onclick: () => wifiMenu(dialog, form) }, icon("wifi"), "Wifi"), h("button", { className: "btn", type: "button", onclick: () => powerMenu(dialog) }, icon("power"), "Turn off"))));
+    !tv && h("p", { style: { margin: "26px 0 0" } }, h("a", { className: "link", href: "remote.html" }, "Use this device as a remote")),
+    tv && h("div", { className: "boxbtns" }, h("button", { className: "btn", type: "button", onclick: openRemote }, icon("remote"), "Phone as remote"), h("button", { className: "btn", type: "button", onclick: () => wifiMenu(dialog, form) }, icon("wifi"), "Wifi"), h("button", { className: "btn", type: "button", onclick: () => powerMenu(dialog) }, icon("power"), "Turn off"))));
   name.focus();
 }
 async function choosePerson(last) {
@@ -158,7 +163,7 @@ async function switchPerson() {
 }
 const paintMe = () => meBtn.replaceChildren(face(me), h("span", null, me.name));
 function meMenu() {
-  const d = dialog(me.name, h("div", { className: "powers" }, [["shows", "Switch person", switchPerson], ["clock", "History", () => { location.hash = "#/history"; }], ["gear", "Settings", () => { location.hash = "#/settings"; }], ["back", "Sign out", signOut]].map(([ic, l, fn]) =>
+  const d = dialog(me.name, h("div", { className: "powers" }, [["shows", "Switch person", switchPerson], ["clock", "History", () => { location.hash = "#/history"; }], ["remote", "Phone as remote", openRemote], ["gear", "Settings", () => { location.hash = "#/settings"; }], ["back", "Sign out", signOut]].map(([ic, l, fn]) =>
     h("button", { className: "btn", type: "button", onclick: () => { d.close(); fn(); } }, icon(ic), l))));
 }
 async function signOut() { await api("logout", {}).catch(() => null); me = null; history.replaceState(null, "", "#/"); start(); }
@@ -716,7 +721,7 @@ onLayout(() => { applyLayout(); if (me && main.firstChild && !document.querySele
 const FOCUS = "a[href], button:not(:disabled):not([tabindex='-1']), input:not([tabindex='-1']), select";
 document.addEventListener("keydown", e => {
   const d = DIR[e.key], from = document.activeElement, dialogs = document.querySelectorAll("dialog[open]");
-  if (e.key === "Escape" && remote() && !dialogs.length && !["", "#/", "#"].includes(location.hash)) { e.preventDefault(); return history.back(); }
+  if (e.key === "Escape" && remote() && !dialogs.length && !["", "#/", "#"].includes(location.hash)) { e.preventDefault(); return window.cameFromApp() ? history.back() : void (location.hash = "#/"); }
   if (!d || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || from.matches?.("input[type=range]")) return;
   if (!remote() || editing(from)) { // with a real keyboard, these keys also work inside the fields
     if (from.matches?.("select") || (from.matches?.("input") && (d[0] || ["checkbox", "date", "time", "number"].includes(from.type)))) return;

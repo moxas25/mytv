@@ -5,6 +5,7 @@ import { remote } from "./keys.js";
 
 const root = document.getElementById("player");
 const Hls = window.Hls;
+const inFull = () => document.fullscreenElement === root; // the whole page can also be full screen, and stays that way
 let P = null;                 // the player that is open, if any
 export const zap = { list: [] }; // channels last shown, for channel up and down
 let unseen = 0;               // episodes that started by themselves since someone last touched anything
@@ -29,6 +30,21 @@ export function closePlayer() {
   if (!P) return;
   P.close();
   P = null;
+}
+
+/** For a phone that is the remote: what is on, and its buttons. */
+export function nowPlaying() {
+  if (!P) return null;
+  const v = P.video, long = P.live ? 0 : P.duration();
+  return { id: `${P.kind}${P.item?.id ?? P.channelId ?? ""}`, live: P.live, title: P.titleEl.textContent, sub: P.subEl.textContent, paused: v.paused, muted: v.muted, vol: Math.round(v.volume * 20) / 20, next: !!P.item?.next, long: Math.round(long), pos: long ? Math.round(P.pending || P.now()) : 0 };
+}
+export function playerDo(what, v) {
+  if (!P) return;
+  unseen = 0;
+  const p = P;
+  ({ toggle: () => p.toggle(), back10: () => p.live || p.jump(-10), fwd10: () => p.live || p.jump(10), next: () => p.next(), mute: () => p.mute(), up: () => p.live && p.zap(-1), down: () => p.live && p.zap(1),
+    louder: () => p.volume(.05), softer: () => p.volume(-.05), seek: () => p.live || p.seekTo(Math.min(v, Math.max(0, p.duration() - 1))) })[what]?.();
+  P?.showUi();
 }
 
 export async function openItem(id, start) {
@@ -146,7 +162,7 @@ class Player {
       if (!v.muted) { this.forcedMute = false; this.soundBtn?.remove(); }
     });
     v.addEventListener("error", () => { if (!this.hls && v.getAttribute("src")) this.trouble(); });
-    this.onFs = () => this.fullBtn.replaceChildren(icon(document.fullscreenElement ? "small" : "full"));
+    this.onFs = () => this.fullBtn.replaceChildren(icon(inFull() ? "small" : "full"));
     document.addEventListener("fullscreenchange", this.onFs);
   }
 
@@ -450,7 +466,7 @@ class Player {
     location.replace(`#/channel/${list[(i + step + list.length) % list.length].id}`);
   }
   full() {
-    if (document.fullscreenElement) document.exitFullscreen();
+    if (inFull()) document.exitFullscreen();
     else if (root.requestFullscreen) root.requestFullscreen().then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {});
     else this.video.webkitEnterFullscreen?.();
   }
@@ -547,7 +563,7 @@ class Player {
       ArrowUp: () => this.live ? this.zap(-1) : this.volume(.1), ArrowDown: () => this.live ? this.zap(1) : this.volume(-.1),
       ChannelUp: () => this.zap(-1), ChannelDown: () => this.zap(1), PageUp: () => this.live && this.zap(-1), PageDown: () => this.live && this.zap(1),
       f: () => this.full(), m: () => this.mute(), n: () => this.next(),
-      Escape: () => this.menu || this.side ? this.closePanels() : document.fullscreenElement ? document.exitFullscreen() : this.leave(),
+      Escape: () => this.menu || this.side ? this.closePanels() : inFull() ? document.exitFullscreen() : this.leave(),
       Backspace: () => this.menu || this.side ? this.closePanels() : this.leave(),
     }[e.key];
     if (!act) { if (e.key === "Tab") this.showUi(); return; }
@@ -571,7 +587,7 @@ class Player {
     window.removeEventListener("pagehide", this.pageHide);
     this.detach();
     if (this.session) api(`stream/${this.session}/stop`, {}).catch(() => {});
-    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    if (inFull()) document.exitFullscreen().catch(() => {});
     root.hidden = true;
     root.classList.remove("idle");
     root.replaceChildren();

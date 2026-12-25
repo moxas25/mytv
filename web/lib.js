@@ -35,11 +35,12 @@ const PATHS = {
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   small: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   subs: '<rect x="3" y="5" width="18" height="14" rx="1.500"/><path d="M7 14.500h4M14 14.500h3M7 11h2"/>',
-  check: '<path d="m5 12.500 5 5 9-11"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="m5 12.500 5 5 9-11"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20l1-4.500L16 4.500 19.500 8 8.500 19z"/>', space: '<path d="M4 10v5h16v-5"/>', del: '<path d="M8 5h12v14H8l-6-7z"/><path d="m11 9.500 5 5M16 9.500l-5 5"/>', left: '<path d="m14.500 5-7 7 7 7"/>', right: '<path d="m9.500 5 7 7-7 7"/>', info: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 7.800h.010"/>',
   screen: '<rect x="2.500" y="4" width="14" height="10.500" rx="1.500"/><path d="M6 18.500h5.500"/><rect x="15" y="9" width="6.500" height="11" rx="1.300" style="fill: var(--pillbg, var(--night))"/>',
   caps: '<path d="M12 4 4.500 12H8.500v7h7v-7h4z"/>',
   rec: '<circle class="f" cx="12" cy="12" r="6.500"/>', flag: '<path d="M6 21V4M6 5h12l-2.500 4L18 13H6"/>', move: '<path d="M3 6h6l2 2.500h10V19H3z"/><path d="M9 13.700h6M12.500 11l2.700 2.700-2.700 2.700"/>', stop: '<rect class="f" x="6.500" y="6.500" width="11" height="11"/>', clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
+  remote: '<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><circle cx="12" cy="8.500" r="2.300"/><path d="M10.500 15h.010M13.500 15h.010M10.500 18h.010M13.500 18h.010"/>',
   power: '<path d="M12 3v9"/><path d="M6.500 6.500a8 8 0 1 0 11 0"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="1.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   wifi: '<path d="M2.500 9.500a14 14 0 0 1 19 0M6 13a9 9 0 0 1 12 0M9.300 16.300a4 4 0 0 1 5.400 0"/><path d="M12 19.500h.010"/>',
   send: '<path d="M12 15V4M7.500 8.500 12 4l4.500 4.500"/><path d="M4 14v6h16v-6"/>', photo: '<rect x="3" y="4" width="18" height="16" rx="1.500"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="m4 18 5.500-5 3.500 3 3-2.500 4.500 4"/>',
@@ -74,7 +75,7 @@ export async function api(path, body, method) {
 let toastTimer;
 export function toast(text) {
   const t = document.getElementById("toast");
-  (document.fullscreenElement || document.body).append(t);
+  (document.fullscreenElement && document.fullscreenElement !== document.documentElement ? document.fullscreenElement : document.body).append(t);
   t.textContent = text;
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => (t.textContent = ""), 4000);

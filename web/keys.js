@@ -2,11 +2,18 @@
 import { h, icon, store, ui } from "./lib.js";
 import { tvMode } from "./tvmode.js";
 
-let onTv = false;
+let onTv = false, phoned = false;
 export const setTv = v => { onTv = v; };
 /** Is this screen used with a remote? The TV box always; other screens when someone turns it on in Settings. */
-export const remote = () => store.get("remote", onTv || tvMode());
-export const setRemote = v => { store.set("remote", v); document.documentElement.classList.toggle("remote", v); };
+export const remote = () => phoned || store.get("remote", onTv || tvMode());
+const paint = () => { for (const n of ["remote", "phoned"]) document.documentElement.classList.toggle(n, n === "remote" ? remote() : phoned); };
+/** A phone is the remote, until someone uses the mouse or the keyboard here again. */
+export function setPhoned(v) {
+  if (v) typedIn = clicked = null;
+  if (v !== phoned) { phoned = v; paint(); }
+}
+for (const n of ["pointerdown", "keydown"]) document.addEventListener(n, e => { if (phoned && e.isTrusted) setPhoned(false); }, true);
+export const setRemote = v => { store.set("remote", v); paint(); };
 
 // Every page is as long as the first one, so the keys underneath stay where they are.
 const PAGES = {
@@ -60,19 +67,30 @@ function onward(el) {
 }
 const put = (el, value) => { el.value = value; for (const n of ["input", "change"]) el.dispatchEvent(new Event(n, { bubbles: true })); };
 
+// The text that someone is typing now, so that a phone can type it too.
+let field = null, fields = 0;
+export function typing() {
+  if (field) return field;
+  const q = document.querySelector(".findbox input, main input[type=search]");
+  if (!q || q.offsetParent === null || document.querySelector("dialog[open], #player:not([hidden])")) return null;
+  q.typingId ||= ++fields;
+  return { id: q.typingId, label: q.getAttribute("aria-label") || "Search", live: true, get: () => q.value, set: v => { if (v !== q.value) { q.value = v; q.dispatchEvent(new Event("input", { bubbles: true })); } }, done: () => {} };
+}
+
 function typeIn(el) {
   let text = el.value, open = el.type !== "password";
   const max = el.maxLength > 0 ? el.maxLength : 2000;
   const line = h("div", { className: "typed", "aria-live": "polite" });
   const show = () => { line.replaceChildren(h("span", null, text ? (open ? text : "•".repeat(text.length)) : h("i", null, el.placeholder || "")), h("b")); line.scrollLeft = 1e6; };
   const add = c => { text = (text + c).slice(0, max); show(); };
+  const done = () => { put(el, text); d.close(); onward(el); };
   const d = ui.dialog(labelOf(el), line, el.type === "password" && h("button", { type: "button", className: "link", onclick: e => { open = !open; e.target.textContent = open ? "Hide the password" : "Show the password"; show(); } }, "Show the password"),
-    keyboard({ numbers: el.type === "number" || el.inputMode === "numeric", type: add, back: () => { text = [...text].slice(0, -1).join(""); show(); }, clear: () => { text = ""; show(); },
-      done: () => { put(el, text); d.close(); onward(el); } }));
+    keyboard({ numbers: el.type === "number" || el.inputMode === "numeric", type: add, back: () => { text = [...text].slice(0, -1).join(""); show(); }, clear: () => { text = ""; show(); }, done }));
   d.classList.add("typing");
   const paste = e => { const t = pasted(e); if (t) add(t); }; // also when no key has the focus
   document.addEventListener("paste", paste);
-  d.addEventListener("close", () => document.removeEventListener("paste", paste));
+  const mine = field = { id: ++fields, label: labelOf(el), secret: el.type === "password", numbers: el.type === "number" || el.inputMode === "numeric", get: () => text, set: v => { text = v.slice(0, max); show(); }, done };
+  d.addEventListener("close", () => { document.removeEventListener("paste", paste); if (field === mine) field = null; });
   show();
   d.querySelector(".keygrid .key").focus();
 }

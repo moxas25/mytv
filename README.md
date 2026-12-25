@@ -187,6 +187,18 @@ Anyone at a screen can choose a person who is let in without a password there. T
 
 Skipping intros by itself and the question if you are still watching can be changed in Settings, **This screen**.
 
+## Your phone as the remote
+
+1. On the TV or computer, choose the remote in the top right corner. In TV mode with only arrow keys, it is under your name in the menu.
+2. Scan the code with the camera of your phone. Or open MyTV on your phone, choose the remote in the corner there, and type the PIN.
+
+Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and forward, and channel up and down. When a film plays, you can drag the time bar. When the TV asks for text, for example in Search, you type it on your phone.
+
+- **One screen only.** A code belongs to the screen that shows it. It works once and for 10 minutes, so you never control someone else's TV by accident. More phones can control the same screen: choose the remote again, then **Another phone**.
+- **No account needed.** The phone only presses buttons, so guests can use it too. It can do everything that the person signed in on that screen can do, like any other remote.
+- **Stop:** choose **Disconnect** on the phone or on the screen. It also ends when MyTV restarts.
+- On a computer, choose **Full screen** right after connecting. Browsers don't let a phone do that.
+
 ## With a remote control
 
 On a TV box, everything works with the arrows, OK and Back of a remote or small keyboard. When you have to type, a keyboard appears on the screen; on the Search page it stands next to the results, also on a PC. There you can search only films, only shows or only live TV. For another screen, such as a smart TV or a PC behind the TV, turn on **Use this screen with a remote** in Settings, under **This screen**.

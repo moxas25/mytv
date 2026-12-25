@@ -19,7 +19,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, address as home_name, box, db, ff, flags, intro, iptv, metadata, mover, recorder, scanner, share, storage, streaming
+from . import __version__, address as home_name, box, db, ff, flags, intro, iptv, metadata, mover, pair, recorder, scanner, share, storage, streaming
 
 log = logging.getLogger("mytv")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -1262,6 +1262,85 @@ def remove_playlist(pid: int, _=Depends(admin)):
 
 
 # ---- web page -------------------------------------------------------------
+
+# ---- a phone as remote
+
+REMOTE = "x-remote-key"  # each screen and each phone has its own, and it only opens what follows
+
+
+@app.exception_handler(pair.No)
+async def no_pair(_request: Request, e: pair.No):
+    return JSONResponse({"detail": str(e)}, e.status)
+
+
+def someone(request: Request):
+    """Screens where someone is signed in, and screens that people choose their name on."""
+    if not (at_the_tv(request) or _screen(request)):
+        user(request)
+
+
+def _phone_link(request: Request) -> str | None:
+    seen = home_name.seen(request)
+    ways = [w["scan"] for w in [home_name.current(*seen)] if w] or home_name.ways_in(*seen)
+    return ways[0] if ways else None
+
+
+@app.post("/api/remote/open", dependencies=[Depends(someone)])
+async def remote_open(request: Request, page: str = Body(embed=True, max_length=40)):
+    s = pair.open_code(request.headers.get(REMOTE), page, "TV" if at_the_tv(request) else pair.device(request.headers.get("user-agent", "")))
+    base = await asyncio.to_thread(_phone_link, request)
+    return {"key": s.key, "pin": s.pin, "seconds": pair.CODE_FOR, "phones": s.people(), "address": base,
+            "link": f"{base}/remote.html#{s.link}" if base else None, "only_here": os.environ.get("MYTV_HOST") in ("127.0.0.1", "localhost")}
+
+
+@app.post("/api/remote/hide")
+async def remote_hide(request: Request):
+    pair.screen(request.headers.get(REMOTE)).hide_code()
+
+
+@app.get("/api/remote/keys")
+async def remote_keys(request: Request, page: str, after: int = -1):
+    return await pair.keys(request.headers.get(REMOTE), page, after)
+
+
+@app.post("/api/remote/state")
+async def remote_state(request: Request, page: str = Body(max_length=40), state: dict = Body()):
+    if len(json.dumps(state)) > 8000:
+        bad("Too much.", 413)
+    pair.set_state(request.headers.get(REMOTE), page, state)
+
+
+@app.post("/api/remote/bye")
+async def remote_bye(request: Request, page: str = Body(embed=True, max_length=40)):
+    pair.bye(request.headers.get(REMOTE), page)
+
+
+@app.post("/api/remote/drop")
+async def remote_drop(request: Request, id: str = Body(embed=True)):
+    pair.leave(pair.screen(request.headers.get(REMOTE)), id)
+
+
+@app.post("/api/remote/join")
+async def remote_join(request: Request, code: str = Body(embed=True, max_length=60)):
+    key, s = pair.join(code, request.client.host if request.client else "?", pair.device(request.headers.get("user-agent", "")))
+    return {"key": key, "name": s.name}
+
+
+@app.get("/api/remote/look")
+async def remote_look(request: Request, v: int = -1, here: bool = False):
+    return await pair.look(request.headers.get(REMOTE), v, here)
+
+
+@app.post("/api/remote/send")
+async def remote_send(request: Request, todo: list = Body(embed=True)):
+    pair.send(request.headers.get(REMOTE), todo)
+
+
+@app.post("/api/remote/leave")
+async def remote_leave(request: Request):
+    s, p = pair.phone(request.headers.get(REMOTE))
+    pair.leave(s, p["id"])
+
 
 @app.middleware("http")
 async def headers(request: Request, call_next):
