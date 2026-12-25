@@ -101,7 +101,7 @@ Until version 2 this program was called Kijkkast. Accounts, settings, what every
 
 ## Open it on other devices
 
-The address for your phone, tablet and other computers is in the top right corner of every page, for example `192.168.1.30:8787`. Click it for a code that your phone can scan.
+The address for your phone, tablet and other computers is in the top right corner of every page, for example `192.168.1.30:8787`. Type it in the browser of the other device.
 
 ### A name instead of the IP address
 
@@ -187,11 +187,15 @@ Settings, **This screen**. These choices belong to the TV, computer or phone you
 
 - **Layout**: the menu on top, or **TV mode** with icons on the left and a big picture that follows the film you select. TV mode needs a wide screen; a phone keeps its own menu.
 - **When it turns on**: start on Home, or on **Live TV** with the channel you watched last. **Back** then shows the channel list.
-- **Ask who is watching when it turns on**: everyone picks their own name first. Someone who has not used this screen before enters their password once. When this is off, MyTV starts with the person under **Starts with**.
+- **Ask who is watching when it turns on** (TV box only): everyone picks their own name first. Someone who has not used this screen before enters their password once. When this is off, the TV box starts with the person under **Starts with**.
 
 Settings, **Colors**: black with blue is the default. Choose another ready-made look, or **Custom** to mix any background and accent. That works with a remote too. Colors and your picture belong to you, so you see them on every screen where you sign in.
 
-Anyone at a screen can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
+### Signing in
+
+The very first time, you make the administrator account. After that, every phone, tablet and computer shows the sign in page when you open MyTV. Reloading the page does not ask again, half an hour away from MyTV does. A phone that is connected as the remote keeps working as the remote.
+
+Only the TV box itself stays signed in. Anyone at the TV can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
 
 ## Your own posters and banners
 
@@ -215,6 +219,10 @@ Results marked "Made for this file" fit best. When the text comes too early or t
 
 The size, color and background belong to the screen you are looking at. You can also change them in Settings, **This screen**.
 
+## Keep watching in a corner
+
+Press the button next to **Full screen** in the player (or the key `i`) and the film or channel goes on in a corner while you look around. Point at it to pause, close or make it big again. With a remote, go right until you reach it, or press **Back** on Home to make it big again. The next episode starts in the corner too.
+
 ## Sleep timer and screensaver
 
 - **Sleep timer**: in the player, the same button as subtitles. Stop after 30, 60 or 90 minutes, or after this film or episode. A minute before the end you can add 30 minutes. After that the screen stays dark until you touch something.
@@ -234,15 +242,18 @@ Skipping intros by itself and the question if you are still watching can be chan
 
 ## Your phone as the remote
 
-1. On the TV or computer, choose the remote in the top right corner. In TV mode with only arrow keys, it is under your name in the menu.
-2. Scan the code with the camera of your phone. Or open MyTV on your phone, choose the remote in the corner there, and type the PIN.
+1. Open MyTV on your phone, sign in and choose the remote in the corner. You see the screens on your network that have MyTV open, with their IP address.
+2. Tap your screen. It shows a code in the corner for a minute, also in the middle of a film. Type that code on your phone. A screen where you are signed in with the same name connects right away, without a code.
+
+Guests don't need an account, but they don't see the list. For them, choose the remote in the top right corner of the TV or computer (in TV mode with only arrow keys, it is under your name in the menu) and scan the code with the camera of the phone, or type its PIN.
 
 Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and forward, and channel up and down. When a film plays, you can drag the time bar. When the TV asks for text, for example in Search, you type it on your phone.
 
 - **One screen only.** A code belongs to the screen that shows it. It works once and for 10 minutes, so you never control someone else's TV by accident. More phones can control the same screen: choose the remote again, then **Another phone**.
-- **No account needed.** The phone only presses buttons, so guests can use it too. It can do everything that the person signed in on that screen can do, like any other remote.
-- **Stop:** choose **Disconnect** on the phone or on the screen. It also ends when MyTV restarts.
-- On a computer, choose **Full screen** right after connecting. Browsers don't let a phone do that.
+- **Guests only when you want it.** Someone without an account can't see your screens or make a code appear. They need the code that you open on the TV. A phone can do everything that the person signed in on that screen can do, like any other remote.
+- **It stays connected.** Lock your phone, close the page, restart MyTV or the computer: open the remote again and it goes on. Only **Disconnect**, on the phone or on the screen, ends it. A phone that was not used for 30 days is forgotten.
+- **Lost it anyway?** You never need the TV itself to get back: choose your screen on the phone again. A guest without an account needs a new code from the TV. A screen that has a working remote at that moment does not show a code when someone else asks.
+- **Minimize** and **Full screen** are at the bottom. **Full screen** turns it on and off, and stays on when you go back to Home. A browser only allows this after a real key press on the computer. When the browser runs on the Windows computer that MyTV runs on, MyTV presses a key there for you. On another computer, it goes full screen at the first click or key there.
 
 ## With a remote control
 

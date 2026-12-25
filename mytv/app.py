@@ -2,6 +2,7 @@
 import asyncio
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -14,12 +15,13 @@ import time
 import urllib.parse
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import unquote
 
 from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, address as home_name, artwork, box, db, ff, flags, intro, iptv, metadata, mover, opensubs, pair, recorder, scanner, share, storage, streaming
+from . import __version__, address as home_name, artwork, box, db, ff, flags, intro, iptv, metadata, mover, nudge, opensubs, pair, recorder, scanner, share, storage, streaming
 
 log = logging.getLogger("mytv")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -50,6 +52,7 @@ def _schedule():
 @asynccontextmanager
 async def lifespan(_app):
     db.init()
+    pair.load()
     share.init()
     streaming.start_housekeeping()
     recorder.init()
@@ -128,10 +131,11 @@ def admin(u: dict = Depends(user)) -> dict:
     return u
 
 
-def _sign_in(response: Response, uid: int):
+def _sign_in(request: Request, response: Response, uid: int):
+    """Only the TV box remembers who was signed in. Other devices sign in again when they open MyTV (see `opened` in web/lib.js)."""
     t = secrets.token_urlsafe(32)
     db.run("INSERT INTO sessions VALUES(?,?,?)", _token_hash(t), uid, int(time.time()))
-    response.set_cookie(COOKIE, t, max_age=365 * 86400, httponly=True, samesite="lax")
+    response.set_cookie(COOKIE, t, max_age=365 * 86400 if at_the_tv(request) else None, httponly=True, samesite="lax")
 
 
 def _new_user(name, pw, is_admin) -> int:
@@ -169,59 +173,65 @@ def _screen(request: Request) -> dict | None:
     return db.one("SELECT * FROM screens WHERE token=?", _token_hash(t)) if t else None
 
 
-def _is_open(screen: dict, uid: int) -> bool:
-    return bool(db.val("SELECT 1 FROM screen_open WHERE screen_id=? AND user_id=?", screen["id"], uid))
+def _is_open(request: Request, screen: dict, uid: int) -> bool:
+    """May this person in without a password? Only at the TV box itself."""
+    return at_the_tv(request) and bool(db.val("SELECT 1 FROM screen_open WHERE screen_id=? AND user_id=?", screen["id"], uid))
 
 
 def this_screen(request: Request) -> dict:
     return _screen(request) or bad("Turn this on in Settings first.", 403)
 
 
-def _screen_info(s: dict | None, u: dict | None = None) -> dict:
-    if not s:
+def _screen_info(request: Request, s: dict | None, u: dict | None = None) -> dict:
+    if not s or not at_the_tv(request):
         return {"ask": False, "start": None, "open": False, "people": []}
-    return {"ask": bool(s["ask"]), "start": s["user_id"], "open": bool(u and _is_open(s, u["id"])),
+    return {"ask": bool(s["ask"]), "start": s["user_id"], "open": bool(u and _is_open(request, s, u["id"])),
             "people": db.all("SELECT u.id,u.name FROM screen_open o JOIN users u ON u.id=o.user_id WHERE o.screen_id=? ORDER BY u.id", s["id"])}
 
 
 @app.post("/api/screen")
 def set_screen(request: Request, response: Response, ask: bool | None = Body(None), start: int | None = Body(None), open: bool | None = Body(None), u=Depends(user)):
     """Settings of the screen someone is looking at. Whoever is signed in here can already watch here, so may also start here."""
+    here = at_the_tv(request)
+    if not here and (ask, start, open) != (None, None, None):
+        bad("Only the TV box can start without signing in.", 403)
     s = _screen(request)
     if not s:
         t = secrets.token_urlsafe(32)
         sid = db.run("INSERT INTO screens(token,user_id) VALUES(?,?)", _token_hash(t), u["id"]).lastrowid
-        db.run("INSERT INTO screen_open VALUES(?,?)", sid, u["id"])
+        if here:
+            db.run("INSERT INTO screen_open VALUES(?,?)", sid, u["id"])
         response.set_cookie(SCREEN, t, max_age=3650 * 86400, httponly=True, samesite="lax")
         s = db.one("SELECT * FROM screens WHERE id=?", sid)
     if ask is not None:
         db.run("UPDATE screens SET ask=? WHERE id=?", int(ask), s["id"])
     if start is not None:
-        if start != u["id"] and not _is_open(s, start):
+        if start != u["id"] and not _is_open(request, s, start):
             bad("This person first has to sign in on this screen once.")
         db.run("UPDATE screens SET user_id=? WHERE id=?", start, s["id"])
         if start == u["id"]:
             db.run("INSERT OR IGNORE INTO screen_open VALUES(?,?)", s["id"], start)
     if open is not None:
         db.run("INSERT OR IGNORE INTO screen_open VALUES(?,?)" if open else "DELETE FROM screen_open WHERE screen_id=? AND user_id=?", s["id"], u["id"])
-    return _screen_info(db.one("SELECT * FROM screens WHERE id=?", s["id"]), u)
+    return _screen_info(request, db.one("SELECT * FROM screens WHERE id=?", s["id"]), u)
 
 
 @app.get("/api/who")
-def who_list(s=Depends(this_screen)):
-    return db.all("SELECT u.id,u.name,u.avatar,u.is_admin,(o.user_id IS NOT NULL) open FROM users u LEFT JOIN screen_open o ON o.user_id=u.id AND o.screen_id=? ORDER BY u.id", s["id"])
+def who_list(request: Request, s=Depends(this_screen)):
+    people = db.all("SELECT u.id,u.name,u.avatar,u.is_admin,(o.user_id IS NOT NULL) open FROM users u LEFT JOIN screen_open o ON o.user_id=u.id AND o.screen_id=? ORDER BY u.id", s["id"])
+    return people if at_the_tv(request) else [p | {"open": 0} for p in people]
 
 
 @app.post("/api/who")
 def who(request: Request, response: Response, id: int = Body(), password: str = Body(""), remember: bool = Body(False), s=Depends(this_screen)):
     u = db.one("SELECT * FROM users WHERE id=?", id) or bad("This person does not exist any more.", 404)
-    if not _is_open(s, id):
+    if not _is_open(request, s, id):
         _check_login(request, u, password, "That password is not right.")
-        if remember:
+        if remember and at_the_tv(request):
             db.run("INSERT OR IGNORE INTO screen_open VALUES(?,?)", s["id"], id)
     if t := _cookie(request):
         db.run("DELETE FROM sessions WHERE token=?", _token_hash(t))
-    _sign_in(response, id)
+    _sign_in(request, response, id)
     return {"ok": True}
 
 
@@ -253,9 +263,9 @@ def me(request: Request):
         return {"setup": True, "tv": here, "box": here}
     try:
         u = user(request)
-        return {"user": u, "version": __version__, "tv": here, "box": here or bool(box.ON and u["is_admin"]), "screen": _screen_info(_screen(request), u), "avatars": list(AVATARS)}
+        return {"user": u, "version": __version__, "tv": here, "box": here or bool(box.ON and u["is_admin"]), "screen": _screen_info(request, _screen(request), u), "avatars": list(AVATARS)}
     except HTTPException:
-        return {"user": None, "tv": here, "box": here, "screen": _screen_info(_screen(request))}
+        return {"user": None, "tv": here, "box": here, "screen": _screen_info(request, _screen(request))}
 
 
 @app.get("/api/ping")
@@ -303,11 +313,11 @@ _setup_lock = threading.Lock()
 
 
 @app.post("/api/setup")
-def setup(response: Response, name: str = Body(), password: str = Body()):
+def setup(request: Request, response: Response, name: str = Body(), password: str = Body()):
     with _setup_lock:
         if db.val("SELECT COUNT(*) FROM users"):
             bad("This server already has an administrator.", 403)
-        _sign_in(response, _new_user(name, password, True))
+        _sign_in(request, response, _new_user(name, password, True))
     return {"ok": True}
 
 
@@ -329,7 +339,7 @@ def _check_login(request: Request, u: dict | None, password: str, wrong: str):
 def login(request: Request, response: Response, name: str = Body(), password: str = Body()):
     u = db.one("SELECT * FROM users WHERE name=?", name.strip())
     _check_login(request, u, password, "Wrong name or password.")
-    _sign_in(response, u["id"])
+    _sign_in(request, response, u["id"])
     return {"ok": True}
 
 
@@ -1570,11 +1580,34 @@ def _phone_link(request: Request) -> str | None:
     return ways[0] if ways else None
 
 
-@app.post("/api/remote/open", dependencies=[Depends(someone)])
+def _uid(request: Request) -> int | None:
+    """Who is signed in here, if anyone."""
+    t = _cookie(request)
+    return db.val("SELECT user_id FROM sessions WHERE token=?", _token_hash(t)) if t else None
+
+
+def _screen_name(request: Request) -> str:
+    return "TV" if at_the_tv(request) else pair.device(request.headers.get("user-agent", ""))
+
+
+@app.post("/api/remote/hello")
+async def remote_hello(request: Request, page: str = Body(embed=True, max_length=40)):
+    """A screen opens. From here on a phone can find it, and the phones it had still work."""
+    key = request.headers.get(REMOTE)
+    if not pair.known(key):
+        someone(request)
+    if not (got := pair.hello(key, page, _screen_name(request))):
+        return {"busy": True}
+    return {"key": got[0], "phones": got[1].people()}
+
+
+@app.post("/api/remote/open")
 async def remote_open(request: Request, page: str = Body(embed=True, max_length=40)):
-    s = pair.open_code(request.headers.get(REMOTE), page, "TV" if at_the_tv(request) else pair.device(request.headers.get("user-agent", "")))
+    if not pair.known(request.headers.get(REMOTE)):
+        someone(request)
+    key, s = pair.open_code(request.headers.get(REMOTE), page, _screen_name(request))
     base = await asyncio.to_thread(_phone_link, request)
-    return {"key": s.key, "pin": s.pin, "seconds": pair.CODE_FOR, "phones": s.people(), "address": base,
+    return {"key": key, "pin": s.pin, "seconds": pair.CODE_FOR, "phones": s.people(), "address": base,
             "link": f"{base}/remote.html#{s.link}" if base else None, "only_here": os.environ.get("MYTV_HOST") in ("127.0.0.1", "localhost")}
 
 
@@ -1585,7 +1618,7 @@ async def remote_hide(request: Request):
 
 @app.get("/api/remote/keys")
 async def remote_keys(request: Request, page: str, after: int = -1):
-    return await pair.keys(request.headers.get(REMOTE), page, after)
+    return await pair.keys(request.headers.get(REMOTE), page, after, _uid(request), unquote(request.headers.get("x-remote-title", ""))[:80], _screen_ip(request))
 
 
 @app.post("/api/remote/state")
@@ -1600,6 +1633,16 @@ async def remote_bye(request: Request, page: str = Body(embed=True, max_length=4
     pair.bye(request.headers.get(REMOTE), page)
 
 
+@app.post("/api/remote/nudge")
+def remote_nudge(request: Request, key: str = Body(embed=True)):
+    """Full screen from a phone: press a key for the screen, when that is this same computer."""
+    s = pair.screen(request.headers.get(REMOTE))
+    if key not in nudge.KEYS:
+        bad("Unknown key.")
+    ok = bool(s.phones) and nudge.possible(request.client.host if request.client else None, (request.scope.get("server") or [None])[0])
+    return {"ok": ok and nudge.press(key)}
+
+
 @app.post("/api/remote/drop")
 async def remote_drop(request: Request, id: str = Body(embed=True)):
     pair.leave(pair.screen(request.headers.get(REMOTE)), id)
@@ -1609,6 +1652,41 @@ async def remote_drop(request: Request, id: str = Body(embed=True)):
 async def remote_join(request: Request, code: str = Body(embed=True, max_length=60)):
     key, s = pair.join(code, request.client.host if request.client else "?", pair.device(request.headers.get("user-agent", "")))
     return {"key": key, "name": s.name}
+
+
+def _near(text: str) -> bool:
+    try:
+        ip = ipaddress.ip_address(text.strip().removeprefix("::ffff:"))
+    except ValueError:
+        return False
+    return ip.is_private or ip.is_loopback or (ip.version == 4 and ip in ipaddress.ip_network("100.64.0.0/10"))  # the last one is Tailscale
+
+
+def _screen_ip(request: Request) -> str:
+    """Where a screen is, to recognize it by. A container often only sees the address of Docker itself, which says nothing."""
+    if home_name.CONTAINER:
+        last = request.headers.get("x-forwarded-for", "").split(",")[-1].strip()
+        return last[:45] if last and _near(last) else ""
+    return request.client.host if request.client else ""
+
+
+@app.get("/api/remote/near")
+async def remote_near(request: Request):
+    uid = _uid(request) or bad("Sign in first.", 401)
+    lan = await asyncio.to_thread(share.addresses)
+    return pair.near(uid, request.headers.get(REMOTE), lan[0] if lan and not home_name.CONTAINER else "")
+
+
+@app.post("/api/remote/take")
+async def remote_take(request: Request, id: str = Body(embed=True, max_length=40)):
+    key, s = pair.take(_uid(request), id, pair.device(request.headers.get("user-agent", "")))
+    return {"key": key, "name": s.name}
+
+
+@app.post("/api/remote/ask")
+async def remote_ask(request: Request, id: str = Body(embed=True, max_length=40)):
+    _uid(request) or bad("Sign in first.", 401)
+    pair.ask(request.client.host if request.client else "?", id, pair.device(request.headers.get("user-agent", "")))
 
 
 @app.get("/api/remote/look")
@@ -1634,7 +1712,7 @@ async def headers(request: Request, call_next):
         r.headers.setdefault("Cache-Control", "no-cache")
     r.headers["X-Content-Type-Options"] = "nosniff"
     r.headers["X-Frame-Options"] = "SAMEORIGIN"
-    r.headers["Referrer-Policy"] = "no-referrer"
+    r.headers["Referrer-Policy"] = "same-origin"  # other sites see nothing
     return r
 
 

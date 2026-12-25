@@ -36,7 +36,7 @@ export async function whoPage({ root, tv, power, last }) {
     const choose = u => {
       if (u.open) return enter(u).catch(e => toast(e.message));
       const pw = h("input", { type: "password", required: true, autocomplete: "current-password" }), keep = h("input", { type: "checkbox", checked: !u.is_admin });
-      ui.dialog(`Hi ${u.name}`, ui.form("Start watching", () => enter(u, { password: pw.value, remember: keep.checked }), h("label", null, "Password", pw), h("label", { className: "check" }, keep, "Don't ask again on this screen")));
+      ui.dialog(`Hi ${u.name}`, ui.form("Start watching", () => enter(u, { password: pw.value, remember: tv && keep.checked }), h("label", null, "Password", pw), tv && h("label", { className: "check" }, keep, "Don't ask again on this screen")));
       pw.focus();
     };
     const add = () => {

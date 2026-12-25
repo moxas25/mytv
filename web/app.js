@@ -1,5 +1,6 @@
 // Pages and navigation.
-import { h, icon, api, toast, clock, length, store, logo, star, channelRow, endless, flag, marks, ui, picOf } from "./lib.js";
+import { h, icon, api, toast, clock, length, store, logo, star, channelRow, endless, flag, marks, ui, picOf, opened, stillHere, awayTooLong } from "./lib.js";
+import { setFullTv } from "./full.js";
 import { saverFor, saverPanel } from "./idle.js";
 import { addTo, collectionCard, collectionPage, newCollection } from "./lists.js";
 import { findDialog, lookDialog, subsPanel } from "./subs.js";
@@ -9,7 +10,7 @@ import { editTitle } from "./edit.js";
 import { ago, historyPage } from "./history.js";
 import { foldersPage } from "./folders.js";
 import { storagePanel } from "./storage.js";
-import { openItem, openChannel, closePlayer, zap } from "./player.js";
+import { openItem, openChannel, closePlayer, grow, isMini, nowPlaying, zap } from "./player.js";
 import { editing, keyboard, remote, setRemote, setTv } from "./keys.js";
 import { banner, shelfRow } from "./banner.js";
 import { applyLayout, layout, onLayout, otherRow, tvHome, tvMode } from "./tvmode.js";
@@ -68,7 +69,7 @@ async function route() {
   if (name === "shared") { closePlayer(); return openShared(id); }
   if (name === "watch") return openItem(id, q.has("t") ? +q.get("t") : undefined);
   if (name === "channel") return openChannel(id);
-  closePlayer();
+  if (!isMini()) closePlayer();
   const mine = ++page;
   stopPolling();
   const pages = { "": home, library, movies: () => library("movie"), shows: () => library("show"), item: () => title(id), collection: () => collectionPage(id, { card, again: route }), live, guide, folders, categories, recordings, history: () => historyPage(art), share, search: () => search(q.get("q") || "", q.get("in") || ""), settings };
@@ -107,8 +108,17 @@ const stopPolling = () => clearInterval(poll);
 const early = () => { try { return !sessionStorage.getItem("kk.on"); } catch { return false; } }; // was this screen just turned on
 const awake = () => { try { sessionStorage.setItem("kk.on", "1"); } catch { /* private mode */ } };
 
+let asked = !opened; // on every device but the TV box, opening MyTV starts with the sign in page
+/** Signs out here, also on the server, and shows the sign in page. The page someone was on comes back after signing in. */
+async function lock() { await api("logout", {}).catch(() => null); me = null; start(); }
+const stay = () => { if (!me || tv) return; const p = nowPlaying(); if (awayTooLong()) lock(); else if (!document.hidden || p && !p.paused) stillHere(); };
+setInterval(stay, 30000);
+document.addEventListener("visibilitychange", stay);
+
 async function start() {
   let r = await api("me").catch(e => ({ error: e.message }));
+  if (!r.error && !r.tv && r.user && !asked) { await api("logout", {}).catch(() => null); r = await api("me").catch(e => ({ error: e.message })); }
+  if (!r.error) asked = true;
   const fresh = !r.error && early();
   if (r.error) setTimeout(() => document.getElementById("retry") && start(), 3000);
   else {
@@ -116,6 +126,7 @@ async function start() {
     tv = !!r.tv; box = !!r.box;
     setTv(tv);
     setRemoteTv(tv);
+    setFullTv(tv);
     document.documentElement.classList.toggle("tv", tv);
     powerBtn.hidden = !tv;
     screen = r.screen || {};
@@ -124,6 +135,9 @@ async function start() {
     screen = r.screen || screen; avatars = r.avatars || [];
   }
   me = r.user || null;
+  const toRemote = new URLSearchParams(location.search).get("to") === "remote"; // came here from the remote, to sign in
+  if (me) stillHere();
+  if (me && toRemote) return location.replace("remote.html");
   window.isAdmin = !!me?.is_admin;
   if (me) {
     applyTheme(me.theme);
@@ -141,13 +155,13 @@ async function start() {
   showAddress();
   remoteBtn.hidden = !me && !tv;
   reminding(!!me);
-  resumeRemote();
+  resumeRemote(me || tv);
   if (me) return route();
   closePlayer();
   if (r.error) return main.replaceChildren(gate("MyTV", r.error, h("button", { className: "btn main", id: "retry", type: "button", onclick: start }, "Try again")));
   const name = h("input", { name: "username", autocomplete: "username", required: true, maxLength: 40, autocapitalize: "none" });
   const pw = h("input", { name: "password", type: "password", autocomplete: r.setup ? "new-password" : "current-password", required: true, minLength: r.setup ? 6 : 1 });
-  main.replaceChildren(gate("MyTV", r.setup ? "Welcome. Make the first account; it manages this server." : "Sign in to watch.",
+  main.replaceChildren(gate("MyTV", r.setup ? "Welcome. Make the first account; it manages this server." : toRemote ? "Sign in to use this phone as the remote." : "Sign in to watch.",
     form(r.setup ? "Create account" : "Sign in", async () => {
       await api(r.setup ? "setup" : "login", { name: name.value, password: pw.value });
       await start();
@@ -171,7 +185,7 @@ async function switchPerson() {
 }
 const paintMe = () => meBtn.replaceChildren(face(me), h("span", null, me.name));
 function meMenu() {
-  const d = dialog(me.name, h("div", { className: "powers" }, [["shows", "Switch person", switchPerson], ["clock", "History", () => { location.hash = "#/history"; }], ["remote", "Phone as remote", openRemote], ["gear", "Settings", () => { location.hash = "#/settings"; }], ["back", "Sign out", signOut]].map(([ic, l, fn]) =>
+  const d = dialog(me.name, h("div", { className: "powers" }, [...(isMini() ? [["play", "Back to the video", grow]] : []), ["shows", "Switch person", switchPerson], ["clock", "History", () => { location.hash = "#/history"; }], ["remote", "Phone as remote", openRemote], ["gear", "Settings", () => { location.hash = "#/settings"; }], ["back", "Sign out", signOut]].map(([ic, l, fn]) =>
     h("button", { className: "btn", type: "button", onclick: () => { d.close(); fn(); } }, icon(ic), l))));
 }
 async function signOut() { await api("logout", {}).catch(() => null); me = null; history.replaceState(null, "", "#/"); start(); }
@@ -653,9 +667,9 @@ function screenPanel() {
     return h("div", { className: "rows" },
       h("div", { className: "wide-only" }, row("Layout", "TV mode has icons on the left and is made for a remote", choice(layout(), [["top", "Menu on top"], ["tv", "TV mode"]], async v => { store.set("layout", v); applyLayout(); document.documentElement.classList.toggle("remote", remote()); await route(); main.querySelector(".wide-only [aria-pressed=true]")?.focus(); }))),
       row("When it turns on", "Live TV opens on the channel you watched last", choice(store.get("start", "home"), [["home", "Home"], ["live", "Live TV"]], v => store.set("start", v))),
-      flip("Ask who is watching when it turns on", "Everyone picks their own name. When this is off, it starts with one person.", !!screen.ask, v => save({ ask: v })),
-      !screen.ask && row("Starts with", screen.people?.length > 1 ? "" : "Others can be chosen here after they signed in on this screen once", who),
-      screen.ask && flip("Let me in without my password", `On this screen, anyone can then choose ${me.name}.`, !!screen.open, v => save({ open: v })),
+      tv && flip("Ask who is watching when it turns on", "Everyone picks their own name. When this is off, it starts with one person.", !!screen.ask, v => save({ ask: v })),
+      tv && !screen.ask && row("Starts with", screen.people?.length > 1 ? "" : "Others can be chosen here after they signed in on this screen once", who),
+      tv && screen.ask && flip("Let me in without my password", `On this screen, anyone can then choose ${me.name}.`, !!screen.open, v => save({ open: v })),
       row("Subtitles", "Their size, color and background", h("button", { type: "button", className: "btn", onclick: () => lookDialog() }, icon("subs"), "Change")),
       flip("Skip the intro by itself", "MyTV finds the opening by comparing the sound of the episodes in a season. When this is off, you get a button.", store.get("autoskip", false), v => store.set("autoskip", v)),
       flip("Ask if you are still watching", "After 4 episodes in a row without anyone touching the remote, mouse or screen.", store.get("still", true), v => store.set("still", v)),
@@ -731,6 +745,7 @@ function addPlaylist() {
 
 // ---- moving around with a remote control or the arrow keys
 
+let beforeMini = null;
 const DIR = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 let lastInPage = null;
 main.addEventListener("focusin", e => { lastInPage = e.target; });
@@ -739,14 +754,21 @@ const FOCUS = "a[href], button:not(:disabled):not([tabindex='-1']), input:not([t
 document.addEventListener("keydown", e => {
   const d = DIR[e.key], from = document.activeElement, dialogs = document.querySelectorAll("dialog[open]");
   if (e.key === "Escape" && remote() && !dialogs.length && !["", "#/", "#"].includes(location.hash)) { e.preventDefault(); return window.cameFromApp() ? history.back() : void (location.hash = "#/"); }
+  if (e.key === "Escape" && remote() && !dialogs.length && isMini()) { e.preventDefault(); return grow(); } // back on Home: to the video
   if (!d || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || (from.matches?.("input[type=range]") && (d[0] || !from.closest(".mixer")))) return;
   if (!remote() || editing(from)) { // with a real keyboard, these keys also work inside the fields
     if (from.matches?.("select") || (from.matches?.("input") && (d[0] || ["checkbox", "date", "time", "number"].includes(from.type)))) return;
   }
   const scope = dialogs[dialogs.length - 1] || document.querySelector("#player:not([hidden]) :is(.side, .menu)") || document;
   const nowhere = from === document.body || from === main || !from.isConnected;
+  if (scope === document && isMini() && from.closest?.(".miniui")) { // the picture in the corner: the picture, pause, stop, and the other way back to the page
+    const all = [...document.querySelectorAll("#player .miniui button")], n = all.indexOf(from) + (d[0] + d[1]);
+    e.preventDefault();
+    return (n < 0 ? beforeMini?.isConnected ? beforeMini : nav.querySelector("[aria-current]") : all[Math.min(n, all.length - 1)])?.focus({ preventScroll: true });
+  }
   const to = x => {
     e.preventDefault();
+    if (x.closest(".miniui")) { beforeMini = from; x = document.querySelector("#player .miniui .big"); }
     x.focus({ preventScroll: true });
     if (x.closest(".tshelf")) return x.scrollIntoView({ block: "nearest", inline: "center" });
     if (x.closest(".banner")) window.scrollTo(0, 0);
@@ -755,7 +777,7 @@ document.addEventListener("keydown", e => {
   const rail = tvMode(); // then the menu is on the left, and left and right go to it
   if (rail && scope === document && from.closest?.(".trow") && d[1]) { const x = otherRow(from, d[1]); e.preventDefault(); return x && x.focus({ preventScroll: true }); }
   const first = scope === document && main.querySelector("[data-first]");
-  if (first && (nowhere || (d[1] > 0 && nav.contains(from) && scrollY < 40))) return to(first);
+  if (first && (nowhere || (!rail && d[1] > 0 && nav.contains(from) && scrollY < 40))) return to(first); // down from the menu on top
   if (rail && scope === document && nav.contains(from) && d[0]) {
     if (d[0] < 0) return e.preventDefault();
     const was = lastInPage?.isConnected && main.contains(lastInPage) ? lastInPage : main.querySelector(".tcard");

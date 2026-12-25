@@ -110,6 +110,10 @@ CREATE TABLE IF NOT EXISTS reminders(
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE, title TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL,
   UNIQUE(user_id, channel_id, start));
+CREATE TABLE IF NOT EXISTS remote_screens(         -- screens that a phone was the remote of; the keys themselves are not kept
+  key TEXT PRIMARY KEY, name TEXT NOT NULL, seen INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS remote_phones(
+  key TEXT PRIMARY KEY, screen TEXT NOT NULL REFERENCES remote_screens(key) ON DELETE CASCADE, pid TEXT NOT NULL, name TEXT NOT NULL, seen INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS saver_pics(             -- someone's own pictures for the screensaver
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, file TEXT NOT NULL, added INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS found_subs(             -- from OpenSubtitles

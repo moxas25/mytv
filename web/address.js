@@ -1,15 +1,10 @@
 // The address of this MyTV: the label in the corner, and its part of Settings.
-import { h, icon, api, toast, ui } from "./lib.js";
-import { qr } from "./share.js";
-import { remote } from "./keys.js";
+import { h, icon, api, toast } from "./lib.js";
 
 let now = null;
 const parts = a => [h("b", { className: "clip" }, a.host), a.port && h("span", null, `:${a.port}`)];
 
-export const pill = h("button", { type: "button", className: "addr", hidden: true, title: "Open MyTV on another device", onclick: () => {
-  ui.dialog("Open on another device", h("div", { className: "qrbox" }, qr(now.scan), h("div", null,
-    h("p", null, "Point the camera of your phone or tablet at the code, or type this in a browser:"), h("p", { className: "bigaddr num" }, ...parts(now)), h("p", { className: "small quiet" }, "The device has to be on the same network."))));
-} });
+export const pill = h("div", { className: "addr", hidden: true, title: "The address of MyTV for your other devices" }); // only text: the button next to it is the remote
 
 /** Asks for the address again: it changes with another network, and with the name in Settings. */
 export async function showAddress(on) {
@@ -19,8 +14,7 @@ export async function showAddress(on) {
     now = { host, port, scan: `http://${now}` };
   }
   pill.hidden = !now;
-  pill.tabIndex = remote() ? -1 : 0; // with a remote, Share has the same code
-  if (now) pill.replaceChildren(icon("screen"), ...parts(now));
+  if (now) pill.replaceChildren(...parts(now));
 }
 
 export function addressPanel(changed) {

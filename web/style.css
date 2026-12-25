@@ -62,12 +62,8 @@ nav:not([hidden]) ~ main { --top: calc(var(--bar) + 28px); }
 html { scroll-padding: calc(var(--bar) + 24px) 0 40px; }
 #address { position: absolute; top: 9px; right: var(--pad); z-index: 6; display: flex; align-items: center; gap: 16px; height: 34px; font-size: 14px; line-height: 18px; color: var(--haze); }
 #address .clock { font-weight: 640; color: var(--paper); }
-.addr { --pillbg: color-mix(in srgb, var(--dusk) 88%, transparent); display: flex; align-items: center; height: 34px; max-width: clamp(160px, calc(100vw - 890px), 380px); padding: 0 14px 0 11px; border: 1px solid var(--line); border-radius: 99px; background: var(--pillbg); font-size: 14px; color: var(--haze); white-space: nowrap; }
-.addr svg { flex: none; width: 20px; height: 20px; margin-right: 8px; color: var(--lamp); }
+.addr { display: flex; align-items: center; max-width: clamp(160px, calc(100vw - 890px), 380px); font-size: 14px; color: var(--haze); white-space: nowrap; user-select: text; }
 .addr b { min-width: 0; font-weight: 640; color: var(--paper); letter-spacing: .01em; }
-.addr:hover { background: var(--dusk-2); }
-.bigaddr { margin: 12px 0; font-size: 24px; color: var(--haze); overflow-wrap: anywhere; }
-.bigaddr b { display: inline; white-space: normal; font-weight: 700; color: var(--paper); }
 .addrform { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
 .addrstate { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
 .addrstate svg { flex: none; width: 18px; height: 18px; color: var(--lamp); }
@@ -489,6 +485,22 @@ input[type=date], input[type=time] { min-width: 0; }
 .tune audio { width: 100%; }
 .sendpage { max-width: 620px; margin: 0 auto; display: grid; gap: 18px; align-content: start; }
 
+/* ---- the picture in the corner ---- */
+#player.mini { inset: auto 24px 24px auto; width: clamp(280px, 27vw, 480px); aspect-ratio: 16 / 9; border-radius: 10px; box-shadow: 0 0 0 1px rgba(255, 255, 255, .28), 0 12px 44px rgba(0, 0, 0, .75); }
+#player .miniui, #player.mini > .ui, #player.mini .upnext, #player.mini .skipbox, #player.mini .sound { display: none; }
+#player.mini .miniui { position: absolute; inset: 0; z-index: 1; display: flex; align-items: flex-end; gap: 4px; padding: 6px; opacity: 0; transition: opacity .15s; background: linear-gradient(transparent 40%, rgba(0, 0, 0, .8)); }
+#player.mini:hover .miniui, #player.mini:focus-within .miniui { opacity: 1; }
+#player .miniui .big { position: absolute; inset: 0; width: 100%; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: #fff; }
+#player .miniui .big svg { width: 40px; height: 40px; filter: drop-shadow(0 1px 6px #000); }
+#player .miniui .ib { min-width: 40px; height: 40px; background: rgba(0, 0, 0, .5); }
+#player .miniui .clip { position: relative; flex: 1; min-width: 0; padding: 0 6px 10px; font-size: 14px; font-weight: 640; color: #fff; pointer-events: none; }
+#player.mini .still { gap: 6px; padding: 8px; } #player.mini .still h2 { font-size: 16px; } #player.mini .still p { display: none; }
+#player.mini .oops { width: auto; padding: 0 12px; gap: 8px; font-size: 13px; } #player.mini .oops h2 { font-size: 16px; }
+.has-mini { scroll-padding-bottom: calc(clamp(280px, 27vw, 480px) * .5625 + 40px); }
+.has-mini main { padding-bottom: calc(clamp(280px, 27vw, 480px) * .5625 + 64px); }
+.tvmode.on-stage #player.mini { inset: 84px 40px auto auto; }
+@media (hover: none) { #player.mini .miniui { opacity: 1; } }
+
 /* ---- edit a film or show ---- */
 dialog.editing { width: min(640px, calc(100vw - 24px)); }
 .artedit { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 12px 20px; align-items: center; margin-top: 18px; }
@@ -571,6 +583,18 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .remotebox .link { justify-self: start; }
 .remotebox .qrbox .small { margin-top: 10px; }
 .bigpin { margin: 6px 0 0; font-size: 40px; line-height: 1.1; font-weight: 740; font-stretch: 118%; letter-spacing: .04em; white-space: nowrap; }
+.waysin { display: grid; gap: 14px; }
+.waysin .link { justify-self: start; }
+.waysin p:empty { display: none; }
+.myscreens { display: grid; gap: 10px; }
+.myscreens:empty, .waysin .or:empty { display: none; }
+.myscreens button.row { flex-wrap: nowrap; width: 100%; border: 0; color: inherit; text-align: left; font: inherit; }
+.myscreens button.row > div { min-width: 0; }
+.myscreens .goto { margin-left: auto; white-space: nowrap; color: var(--lamp); font-weight: 700; }
+.waysin .or { margin-top: 6px; }
+.myscreens button.row:disabled { opacity: .5; }
+.codechip { position: fixed; inset: 24px 24px auto auto; z-index: 60; margin: 0; display: flex; align-items: center; gap: 18px; padding: 16px 20px 16px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--dusk); color: var(--paper); box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
+.codechip svg { width: 132px; height: 132px; }
 .pinform { display: grid; gap: 12px; }
 .pinform input.pin.pin.pin { font-size: 32px; font-weight: 700; text-align: center; letter-spacing: .1em; min-height: 68px; }
 .pinform .err:empty { display: none; }
@@ -585,7 +609,7 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .whereto { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .whereto i { flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--lamp); }
 .away .whereto i { background: var(--haze); }
-.away .ring, .away .words, .away .media, .away .volume { opacity: .45; }
+.away .ring, .away .words, .away .media, .away .low { opacity: .45; }
 .pad .on { min-height: 74px; display: grid; align-content: center; gap: 2px; }
 .pad .on .wide { font-size: 20px; line-height: 1.25; }
 .pad .line { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; font-size: 13px; color: var(--haze); }
@@ -599,6 +623,10 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .pk.down { background: var(--lamp); color: var(--on-lamp); }
 .pk:disabled { color: var(--haze); }
 .off { opacity: .4; }
+.low { display: grid; grid-template-columns: minmax(0, 1fr) 78px 78px; gap: 10px; }
+.low .word { display: grid; align-content: center; gap: 3px; border-radius: 14px; font-size: 11.5px; font-weight: 600; }
+.low .word.lit:not(.down) { color: var(--lamp); }
+.low .word svg { width: 22px; height: 22px; }
 .ring { position: relative; flex: none; align-self: center; width: min(76vw, 41dvh, 320px); aspect-ratio: 1; border-radius: 50%; overflow: hidden; background: var(--night); }
 .ring .pk { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 0; }
 .ring .pk svg { position: absolute; width: 32px; height: 32px; }
@@ -626,7 +654,7 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 }
 @media (max-height: 640px) and (orientation: portrait) { .pad { gap: 8px; } .pad .on { min-height: 56px; } .pk { height: 48px; } .words .pk { height: 54px; } .ring { width: min(66vw, 36dvh); } }
 @media (max-height: 700px) and (orientation: portrait) { .pad .type:not([hidden]) { order: -1; } .pad header { order: -2; } .pad:has(.type:not([hidden])) .on { display: none; } }
-@media (max-height: 460px) and (orientation: portrait) { .pad .words, .pad .media, .pad .volume { display: none; } } /* while the phone's own keyboard is open */
+@media (max-height: 460px) and (orientation: portrait) { .pad .words, .pad .media, .pad .low { display: none; } } /* while the phone's own keyboard is open */
 
 /* ---- player ---- */
 #player { position: fixed; inset: 0; background: #000; z-index: 20; overflow: hidden; user-select: none; -webkit-user-select: none; }
@@ -682,7 +710,8 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .remote #player .btn:focus { outline: 4px solid var(--paper); outline-offset: 3px; }
 #player .sound { position: absolute; left: 50%; top: 84px; transform: translateX(-50%); z-index: 1; }
 
-.remote #player .ib:focus { outline: none; background: var(--lamp); color: var(--on-lamp); }
+.remote #player .ib:focus { outline: 4px solid var(--paper); outline-offset: 0; background: var(--paper); color: var(--night); box-shadow: 0 0 26px 6px color-mix(in srgb, var(--paper) 40%, transparent); }
+.remote #player .menu button:focus { background: var(--paper); color: var(--night); outline: none; }
 
 /* ---- phone ---- */
 @media (max-width: 800px) {
@@ -698,11 +727,13 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
   nav .to[aria-current] svg { color: var(--lamp); }
   nav:not([hidden]) ~ main { --top: calc(max(6px, env(safe-area-inset-top)) + 42px); }
   main { padding-bottom: 100px; }
+  #player.mini { width: 58vw; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); }
+  #player .miniui .big svg { width: 30px; height: 30px; }
   html { scroll-padding: 20px 0 90px; }
   #address, nav:not([hidden]) ~ #address { position: absolute; top: max(6px, env(safe-area-inset-top)); right: var(--pad); }
   #address { height: auto; }
-  #address .clock, .addr svg { display: none; }
-  .addr { height: auto; max-width: 70vw; padding: 0; border: 0; background: none; }
+  #address .clock { display: none; }
+  .addr { max-width: 70vw; }
   .banner { height: min(66vh, 560px); margin-bottom: 26px; padding-bottom: 38px; }
   .banner .pics::after { background: linear-gradient(to top, var(--night) 4%, color-mix(in srgb, var(--night) 72%, transparent) 40%, transparent 78%), linear-gradient(rgba(8, 8, 10, .6), transparent 18%); }
   .banner p { -webkit-line-clamp: 2; font-size: 15px; margin-bottom: 14px; }
@@ -766,3 +797,30 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
   #player .upnext .pic { display: none; }
   #player .skipbox { bottom: 104px; right: 16px; }
 }
+
+/* ---- what the remote points at: white, bigger, and the rest steps back a little ---- */
+.remote :is(:focus-visible, :focus:where(.phoned *)) { outline: 4px solid var(--paper); outline-offset: 3px; }
+.remote :is(.btn, .tabs button, .tabs a, .to, .phonebtn, .pill, .key, .pickone, .theme, .link, .sec a, .acts .square, .drop, .more, .row > button, .menu button, .powers .btn):is(:focus-visible, :focus:where(.phoned *)) { background: var(--paper); color: var(--night); border-color: var(--paper); outline: 4px solid var(--paper); outline-offset: 0; box-shadow: 0 0 0 7px var(--night), 0 0 30px 9px color-mix(in srgb, var(--paper) 38%, transparent); position: relative; z-index: 2; text-decoration: none; }
+.remote .drop.drop:is(:focus-visible, :focus:where(.phoned *)) { position: absolute; opacity: 1; }
+.remote.remote :is(.tabs button, .tabs a, .menu button, .side button):is(:focus-visible, :focus:where(.phoned *)) { outline-offset: -4px; box-shadow: none; }
+.remote :is(.btn, .to, .tabs button, .tabs a, .row, .chan > a, .prog, .menu button, .phonebtn, .theme, .pickone):is(:focus-visible, :focus:where(.phoned *)) :is(svg, .small, .quiet, span:not(.sample):not(.face), b) { color: inherit; }
+.remote .btn:is(:focus-visible, :focus:where(.phoned *)) svg.on { fill: currentColor; stroke: currentColor; }
+.remote #player .menu button:is(:focus-visible, :focus:where(.phoned *)) svg { color: var(--night); }
+.remote :is(button.row, a.row, .guide .prog, .net, .tool, .flags button, .picker button):is(:focus-visible, :focus:where(.phoned *)) { background: var(--paper); color: var(--night); outline: 4px solid var(--paper); outline-offset: -4px; box-shadow: 0 0 26px 4px color-mix(in srgb, var(--paper) 34%, transparent); z-index: 3; }
+.remote :is(button.row, a.row, .guide .prog, .net, .tool, .flags button, .picker button):is(:focus-visible, :focus:where(.phoned *)) * { color: inherit; }
+.remote .chan > a.cover:is(:focus-visible, :focus:where(.phoned *)) { outline: 4px solid var(--paper); outline-offset: -4px; }
+.remote .chan:has(> a.cover:is(:focus-visible, :focus:where(.phoned *))) { background: var(--paper); color: var(--night); box-shadow: 0 0 26px 4px color-mix(in srgb, var(--paper) 34%, transparent); }
+.remote .chan:has(> a.cover:is(:focus-visible, :focus:where(.phoned *))) :is(.small, .quiet, .num, b, div, span) { color: inherit; }
+.remote .check:has(> input:is(:focus-visible, :focus:where(.phoned *))), .remote .row:has(> .check > input:is(:focus-visible, :focus:where(.phoned *))), .remote .row.check:has(> input:is(:focus-visible, :focus:where(.phoned *))) { background: var(--paper); color: var(--night); outline: 4px solid var(--paper); border-radius: 4px; }
+.remote .check:has(> input:is(:focus-visible, :focus:where(.phoned *))) * { color: inherit; }
+.remote .check > input:is(:focus-visible, :focus:where(.phoned *)) { outline: 3px solid var(--night); outline-offset: 2px; }
+.remote .dot:is(:focus-visible, :focus:where(.phoned *)) { transform: scale(1.25); }
+.remote .card:is(:focus-visible, :focus:where(.phoned *)) { outline: none; }
+.remote .card:is(:focus-visible, :focus:where(.phoned *)) .art { transform: scale(1.08); outline: 5px solid var(--paper); outline-offset: 3px; box-shadow: 0 0 0 3px var(--night), 0 0 44px 12px color-mix(in srgb, var(--paper) 34%, transparent); z-index: 2; }
+.remote .card:is(:focus-visible, :focus:where(.phoned *)) > :not(.art) { transform: translateY(14px); color: var(--paper); }
+.remote .card:is(:focus-visible, :focus:where(.phoned *)) .name { font-weight: 760; }
+.remote :is(.shelf, .wall):has(> .card:is(:focus-visible, :focus:where(.phoned *))) > .card:not(:focus) { opacity: .5; }
+.remote .tcard.on, .remote .tcard:is(:focus-visible, :focus:where(.phoned *)) { outline: 5px solid var(--paper); outline-offset: 4px; transform: scale(1.06); z-index: 2; box-shadow: 0 0 0 4px var(--night), 0 0 48px 14px color-mix(in srgb, var(--paper) 34%, transparent); }
+.remote .tshelf:has(> .tcard:is(:focus-visible, :focus:where(.phoned *))) > .tcard:not(:focus):not(.on) { opacity: .5; }
+.remote .card, .remote .tcard { transition: opacity .15s, transform .12s; }
+.remote #player .miniui .big:is(:focus-visible, :focus:where(.phoned *)) { outline: 5px solid var(--paper); outline-offset: -5px; background: rgba(0, 0, 0, .35); color: #fff; box-shadow: none; position: absolute; }

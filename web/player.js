@@ -4,10 +4,10 @@ import { recordNow } from "./record.js";
 import { remote } from "./keys.js";
 import { findDialog, lookDialog } from "./subs.js";
 import { show as rest } from "./idle.js";
+import { full, isFull, leaveFull } from "./full.js";
 
 const root = document.getElementById("player");
 const Hls = window.Hls;
-const inFull = () => document.fullscreenElement === root; // the whole page can also be full screen, and stays that way
 let P = null;                 // the player that is open, if any
 export const zap = { list: [] }; // channels last shown, for channel up and down
 let unseen = 0;               // episodes that started by themselves since someone last touched anything
@@ -30,30 +30,41 @@ const QUALITY = [["original", "Original"], ["1080", "1080p"], ["720", "720p"], [
 // A tap that only brings the controls back must not press what is under the finger.
 root.addEventListener("click", e => { if (P?.swallow) { P.swallow = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
-export function closePlayer() {
+/** `next`: another one follows right away. */
+export function closePlayer(next) {
   if (!P) return;
   P.close();
   P = null;
+  if (!next && full.mine && document.fullscreenElement && !remote()) document.exitFullscreen().catch(() => {}); // from the couch you can't get it back
 }
+/** The small picture in the corner, that goes on while you look around. */
+export const isMini = () => !!P?.mini;
+export const grow = () => { if (P?.mini) location.hash = P.live ? `#/channel/${P.channelId}` : `#/watch/${P.item?.id}`; };
 
 /** For a phone that is the remote: what is on, and its buttons. */
 export function nowPlaying() {
   if (!P) return null;
   const v = P.video, long = P.live ? 0 : P.duration();
-  return { id: `${P.kind}${P.item?.id ?? P.channelId ?? ""}`, live: P.live, title: P.titleEl.textContent, sub: P.subEl.textContent, paused: v.paused, muted: v.muted, vol: Math.round(v.volume * 20) / 20, next: !!P.item?.next, long: Math.round(long), pos: long ? Math.round(P.pending || P.now()) : 0 };
+  return { id: `${P.kind}${P.item?.id ?? P.channelId ?? ""}`, live: P.live, title: P.titleEl.textContent, sub: P.subEl.textContent, paused: v.paused, muted: v.muted, vol: Math.round(v.volume * 20) / 20, next: !!P.item?.next, mini: !!P.mini, long: Math.round(long), pos: long ? Math.round(P.pending || P.now()) : 0 };
 }
 export function playerDo(what, v) {
   if (!P) return;
   unseen = 0;
   const p = P;
   ({ toggle: () => p.toggle(), back10: () => p.live || p.jump(-10), fwd10: () => p.live || p.jump(10), next: () => p.next(), mute: () => p.mute(), up: () => p.live && p.zap(-1), down: () => p.live && p.zap(1),
-    louder: () => p.volume(.05), softer: () => p.volume(-.05), seek: () => p.live || p.seekTo(Math.min(v, Math.max(0, p.duration() - 1))) })[what]?.();
+    louder: () => p.volume(.05), softer: () => p.volume(-.05), mini: () => p.minimize(), seek: () => p.live || p.seekTo(Math.min(v, Math.max(0, p.duration() - 1))) })[what]?.();
   P?.showUi();
 }
 
-export async function openItem(id, start) {
-  closePlayer();
+export async function openItem(id, start, mini) {
+  if (!mini && P?.mini && P.item?.id === +id) { // the one in the corner
+    P.enlarge();
+    if (start != null) P.seekTo(start);
+    return;
+  }
+  closePlayer(true);
   const p = P = new Player("item");
+  if (mini) p.shrink();
   try {
     const item = await api(`items/${id}`);
     if (P !== p) return;
@@ -67,9 +78,13 @@ export async function openItem(id, start) {
   } catch (e) { if (P === p) p.fail(e.message); }
 }
 
-export async function openChannel(id) {
+export async function openChannel(id, mini) {
   const same = P && P.kind === "live";
-  if (!same) closePlayer();
+  if (same && P.mini && !mini) {
+    P.enlarge();
+    if (P.channelId === +id) return;
+  }
+  if (!same) closePlayer(true);
   const p = P = same ? P : new Player("live");
   p.channelId = +id;
   p.forced = false;
@@ -114,6 +129,7 @@ class Player {
     this.nextBtn = b("next", "Next episode", () => this.next(), { hidden: true });
     this.muteBtn = b(this.video.muted ? "mute" : "sound", "Sound on or off", () => this.mute(), { className: "ib wide-only" });
     this.fullBtn = b("full", "Full screen", () => this.full());
+    const less = cls => b("mini", "Minimize, and look around", () => this.minimize(), { className: `ib ${cls}` });
     this.vol = h("input", { type: "range", className: "vol", min: 0, max: 1, step: .05, value: this.video.volume, "aria-label": "Volume",
       oninput: () => { this.video.muted = false; this.video.volume = +this.vol.value; } });
     this.timeEl = h("span", { className: "time" });
@@ -126,7 +142,7 @@ class Player {
 
     this.favSlot = h("span");
     this.ui = h("div", { className: "ui" },
-      h("div", { className: "bar1" }, b("back", "Back", () => this.leave()), h("div", null, this.titleEl, this.subEl), this.favSlot),
+      h("div", { className: "bar1" }, b("back", "Back", () => this.leave()), h("div", null, this.titleEl, this.subEl), this.favSlot, less("phone-only")),
       h("div", { className: "bar2" }, this.seek,
         h("div", { className: "ctl" },
           this.playBtn,
@@ -135,10 +151,14 @@ class Player {
           this.nextBtn, this.muteBtn, this.vol, this.timeEl, this.liveBtn, h("span", { className: "gap" }), this.sleepBtn,
           this.live && (this.recBtn = b("rec", "Record", () => this.channel && recordNow(this.channel, () => this.paintRec()), { className: "ib recbtn" })),
           this.live && b("list", "Channels", () => this.toggleSide()),
-          b("subs", this.live ? "Quality and sleep timer" : "Subtitles, sound, quality and sleep timer", () => this.toggleMenu()), this.fullBtn)));
+          b("subs", this.live ? "Quality and sleep timer" : "Subtitles, sound, quality and sleep timer", () => this.toggleMenu()), less("wide-only"), this.fullBtn)));
     this.spin = h("div", { className: "spin" });
     this.over = h("div");
-    root.replaceChildren(this.video, this.ui, this.spin, this.over);
+    this.miniName = h("span", { className: "clip" });
+    this.miniPlay = b("pause", "Pause", () => this.toggle());
+    this.miniUi = h("div", { className: "miniui", role: "group", "aria-label": "Playing in the corner" }, h("button", { type: "button", className: "big", title: "Make it big again", "aria-label": "Make it big again", onclick: grow }, icon("full")),
+      this.miniPlay, b("x", "Stop and close", () => closePlayer()), this.miniName);
+    root.replaceChildren(this.video, this.ui, this.spin, this.over, this.miniUi);
 
     this.ui.addEventListener("click", e => {
       if (e.target !== this.ui) return;
@@ -147,6 +167,7 @@ class Player {
     });
     this.ui.addEventListener("dblclick", e => { if (e.target === this.ui && !this.touch) this.full(); });
     root.onpointerdown = e => {
+      if (this.mini) return;
       this.touch = e.pointerType === "touch";
       if (root.classList.contains("idle")) { this.showUi(); if (this.touch) this.swallow = true; }
     };
@@ -168,11 +189,17 @@ class Player {
       if (!v.muted) { this.forcedMute = false; this.soundBtn?.remove(); }
     });
     v.addEventListener("error", () => { if (!this.hls && v.getAttribute("src")) this.trouble(); });
-    this.onFs = () => this.fullBtn.replaceChildren(icon(inFull() ? "small" : "full"));
-    document.addEventListener("fullscreenchange", this.onFs);
+    this.onFs = () => {
+      const on = isFull();
+      this.fullBtn.replaceChildren(icon(on ? "small" : "full"));
+      this.fullBtn.title = on ? "Leave full screen" : "Full screen";
+      this.fullBtn.setAttribute("aria-label", this.fullBtn.title);
+    };
+    this.onFs();
+    window.addEventListener("fullchange", this.onFs);
   }
 
-  setTitle(a, b) { this.titleEl.replaceChildren(...[flag(this.titleFlag), a].filter(Boolean)); this.subEl.textContent = b; document.title = `${a} | MyTV`; }
+  setTitle(a, b) { this.titleEl.replaceChildren(...[flag(this.titleFlag), a].filter(Boolean)); this.subEl.textContent = b; this.miniName.textContent = a; document.title = `${a} | MyTV`; }
 
   // ---- loading
   detach() {
@@ -349,9 +376,11 @@ class Player {
 
   paintPlay() {
     const p = this.video.paused;
-    this.playBtn.replaceChildren(icon(p ? "play" : "pause"));
-    this.playBtn.title = p ? "Play" : "Pause";
-    this.playBtn.setAttribute("aria-label", this.playBtn.title);
+    for (const x of [this.playBtn, this.miniPlay]) {
+      x.replaceChildren(icon(p ? "play" : "pause"));
+      x.title = p ? "Play" : "Pause";
+      x.setAttribute("aria-label", x.title);
+    }
   }
 
   paintRec() {
@@ -392,7 +421,7 @@ class Player {
   /** Puts a box with buttons in the corner. With a remote its first button is selected right away. */
   pop(el) {
     root.append(el);
-    if (remote() && !this.menu && !this.side) el.querySelector("button")?.focus({ preventScroll: true });
+    if (remote() && !this.menu && !this.side && !this.mini) el.querySelector("button")?.focus({ preventScroll: true });
     return el;
   }
   drop(name) { this[name]?.remove(); this[name] = null; }
@@ -403,6 +432,7 @@ class Player {
     this.sleepBtn.hidden = !sleep;
     this.sleepText.textContent = left != null ? `${Math.max(1, Math.ceil(left / 60e3))} min` : "";
     if (left != null && left <= 0) return this.goSleep();
+    if (left != null && left < 60e3 && !this.nap && this.mini) toast("The sleep timer stops this in a minute");
     if (left != null && left < 60e3 && !this.nap) this.nap = this.pop(h("div", { className: "skipbox" }, h("button", { className: "btn main", type: "button", onclick: () => { sleep = { until: Date.now() + 30 * 60e3 }; this.drop("nap"); toast("30 more minutes"); this.minding(); } }, icon("moon"), "Stops in a minute. 30 more?")));
     if (left == null || left >= 60e3) this.drop("nap");
   }
@@ -481,8 +511,16 @@ class Player {
   // ---- actions
   toggle() { this.video.paused ? this.video.play().catch(() => {}) : this.video.pause(); }
   mute() { this.video.muted = !this.video.muted; }
-  next() { if (this.item?.next) location.replace(`#/watch/${this.item.next.id}`); }
-  leave() { history.length > 1 && window.cameFromApp?.() ? history.back() : location.replace(this.live ? "#/live" : `#/item/${this.item?.parent_id || this.item?.id || ""}`); }
+  next() {
+    if (!this.item?.next) return;
+    if (this.mini) return openItem(this.item.next.id, undefined, true);
+    location.replace(`#/watch/${this.item.next.id}`);
+  }
+  leave() {
+    if (this.mini) return closePlayer();
+    this.back();
+  }
+  back() { history.length > 1 && window.cameFromApp?.() ? history.back() : location.replace(this.live ? "#/live" : `#/item/${this.item?.parent_id || this.item?.id || ""}`); }
   async zap(step) {
     let list = zap.list;
     if (!list.some(c => c.id === this.channelId)) {
@@ -490,11 +528,14 @@ class Player {
     }
     if (list.length < 2) return;
     const i = list.findIndex(c => c.id === this.channelId);
-    location.replace(`#/channel/${list[(i + step + list.length) % list.length].id}`);
+    const to = list[(i + step + list.length) % list.length].id;
+    if (this.mini) return openChannel(to, true);
+    location.replace(`#/channel/${to}`);
   }
   full() {
-    if (inFull()) document.exitFullscreen();
-    else if (root.requestFullscreen) root.requestFullscreen().then(() => screen.orientation?.lock?.("landscape").catch(() => {})).catch(() => {});
+    const page = document.documentElement;
+    if (isFull()) leaveFull().then(ok => ok || toast("Press F11 to leave full screen"));
+    else if (page.requestFullscreen) page.requestFullscreen().then(() => { full.mine = true; return screen.orientation?.lock?.("landscape").catch(() => {}); }).catch(() => {});
     else this.video.webkitEnterFullscreen?.();
   }
 
@@ -560,14 +601,41 @@ class Player {
   }
 
   // ---- showing and hiding, keys
+  /** Into the corner, and back to the page this film was opened from. */
+  minimize() {
+    if (this.mini) return;
+    full.mine = false; // you go on in full screen
+    this.shrink();
+    this.back();
+  }
+  shrink() {
+    this.mini = true;
+    this.closePanels();
+    document.activeElement?.blur?.();
+    root.classList.add("mini");
+    root.classList.remove("idle");
+    document.documentElement.classList.add("has-mini");
+    document.body.style.overflow = "";
+  }
+  enlarge() {
+    this.mini = false;
+    document.activeElement?.blur?.();
+    root.classList.remove("mini");
+    document.documentElement.classList.remove("has-mini");
+    document.body.style.overflow = "hidden";
+    document.title = `${this.titleEl.textContent} | MyTV`;
+    this.showUi();
+  }
+
   showUi() {
     root.classList.remove("idle");
     clearTimeout(this.hideTimer);
     this.hideTimer = setTimeout(() => this.hideUi(), 3500);
   }
-  hideUi() { if (!this.video.paused && !this.menu && !this.side && !this.dragging && this.started) root.classList.add("idle"); }
+  hideUi() { if (!this.mini && !this.video.paused && !this.menu && !this.side && !this.dragging && this.started) root.classList.add("idle"); }
 
   onKey(e) {
+    if (this.mini) { if (e.key === "MediaPlayPause") { e.preventDefault(); this.toggle(); } return; } // the keys are for the page now
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
     const onButton = document.activeElement?.closest?.("#player button, #player a, #player select");
     const hidden = root.classList.contains("idle");
@@ -596,8 +664,8 @@ class Player {
       ArrowLeft: () => this.jump(-10), ArrowRight: () => this.jump(10), j: () => this.jump(-10), l: () => this.jump(10),
       ArrowUp: () => this.live ? this.zap(-1) : this.volume(.1), ArrowDown: () => this.live ? this.zap(1) : this.volume(-.1),
       ChannelUp: () => this.zap(-1), ChannelDown: () => this.zap(1), PageUp: () => this.live && this.zap(-1), PageDown: () => this.live && this.zap(1),
-      f: () => this.full(), m: () => this.mute(), n: () => this.next(),
-      Escape: () => this.menu || this.side ? this.closePanels() : inFull() ? document.exitFullscreen() : this.leave(),
+      f: () => this.full(), i: () => this.minimize(), m: () => this.mute(), n: () => this.next(),
+      Escape: () => this.menu || this.side ? this.closePanels() : full.mine && document.fullscreenElement ? document.exitFullscreen() : this.leave(),
       Backspace: () => this.menu || this.side ? this.closePanels() : this.leave(),
     }[e.key];
     if (!act) { if (e.key === "Tab") this.showUi(); return; }
@@ -617,13 +685,13 @@ class Player {
     document.removeEventListener("keydown", this.touched, true);
     root.removeEventListener("pointerdown", this.touched, true);
     clearTimeout(this.giveUp);
-    document.removeEventListener("fullscreenchange", this.onFs);
+    window.removeEventListener("fullchange", this.onFs);
     window.removeEventListener("pagehide", this.pageHide);
     this.detach();
     if (this.session) api(`stream/${this.session}/stop`, {}).catch(() => {});
-    if (inFull()) document.exitFullscreen().catch(() => {});
+    document.documentElement.classList.remove("has-mini");
     root.hidden = true;
-    root.classList.remove("idle");
+    root.classList.remove("idle", "mini");
     root.replaceChildren();
     document.body.style.overflow = "";
   }

@@ -1,10 +1,10 @@
 // The phone as a remote: the page with the buttons.
-import { h, icon, hms, toast } from "./lib.js";
+import { h, icon, api, hms, toast, opened } from "./lib.js";
 import "./theme.js";
-import { call, join, paired, pinForm } from "./pair.js";
+import { call, join, paired, poll, waysIn } from "./pair.js";
 
 const main = document.getElementById("main");
-let link = null, S = {}, here = true, ear = null;
+let clicked = false, link = null, S = {}, here = true, ear = null;
 
 // ---- sending: in order, and what is pressed while waiting goes along with the next one
 
@@ -17,9 +17,13 @@ async function send(what) {
   busy = true;
   while (queue.length && link) {
     const todo = queue.splice(0);
-    try { await call("send", link.key, { todo }); } catch (e) {
-      queue.length = 0;
-      if (e.status === 404) ended(); else toast(e.message);
+    for (let i = 0; ; i++) {
+      try { await call("send", link.key, { todo }); break; } catch (e) {
+        if (!e.status && i < 5 && link) { await new Promise(go => setTimeout(go, 400)); continue; } // right after unlocking, the wifi needs a moment
+        queue.length = 0;
+        if (e.status === 404) ended(); else toast(e.message);
+        break;
+      }
     }
   }
   busy = false;
@@ -60,17 +64,18 @@ const back10 = ten("rew", "Back 10 seconds", "back10"), fwd10 = ten("fwd", "Forw
 const chUp = key("Channel up", [h("span", null, "Ch"), icon("up")], { do: "play", v: "up" }, { cls: "ch" }), chDown = key("Channel down", [h("span", null, "Ch"), icon("down")], { do: "play", v: "down" }, { cls: "ch" });
 const mute = key("Sound on or off", icon("sound"), { do: "play", v: "mute" }), softer = key("Softer", icon("minus"), { do: "play", v: "softer" }, { hold: true }), louder = key("Louder", icon("plus"), { do: "play", v: "louder" }, { hold: true });
 const media = h("div", { className: "media" }, back10, chDown, playing, fwd10, chUp, next), volume = h("div", { className: "volume" }, softer, mute, louder);
+const mini = small("mini", "Minimize", { do: "play", v: "mini" }), full = small("full", "Full screen", { do: "play", v: "full" }), low = h("div", { className: "low" }, volume, mini, full);
 const pad = h("div", { className: "pad" },
   h("header", null, h("div", { className: "whereto" }, dot, where), h("button", { type: "button", className: "btn", onclick: () => { call("leave", link.key, {}).catch(() => {}); ended(""); } }, "Disconnect")),
   h("section", { className: "on" }, title, sub, line), type,
   h("div", { className: "ring" }, arrow("Up", "up", "Up"), arrow("Left", "left", "Left"), arrow("Right", "right", "Right"), arrow("Down", "down", "Down"), key("OK", "OK", { do: "key", v: "Enter" }, { cls: "ok wide" })),
   h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), small("live", "Live TV", { do: "go", v: "live" })),
-  media, volume);
+  media, low);
 
 function paint() {
   const p = S.play, t = S.typing;
   pad.classList.toggle("away", !here);
-  where.textContent = here ? link.name : `${link.name} is off or closed`;
+  where.textContent = here ? link.name : `${link.name} is off. Waiting for it`;
   title.textContent = p ? p.title || "Loading" : S.title || "MyTV";
   sub.textContent = p ? p.sub : "";
   line.hidden = !p?.long;
@@ -80,6 +85,12 @@ function paint() {
   back10.hidden = fwd10.hidden = !!p?.live; chUp.hidden = chDown.hidden = !p?.live; next.hidden = !!p?.live; next.disabled = !p?.next;
   playing.replaceChildren(icon(p && !p.paused ? "pause" : "play"));
   mute.replaceChildren(icon(p?.muted ? "mute" : "sound"));
+  mini.disabled = !p || p.mini; full.disabled = !!S.tv && !p?.mini;
+  full.replaceChildren(icon(S.full && !p?.mini && !S.tv ? "small" : "full"), h("span", null, p?.mini ? "Make big" : S.full && !S.tv ? "Exit full" : "Full screen"));
+  full.classList.toggle("lit", !!S.full && !S.tv);
+  full.setAttribute("aria-label", p?.mini ? "Make big" : S.full ? "Leave full screen" : "Full screen");
+  if (S.click && !clicked) toast("The browser blocks this until someone clicks or presses a key on that computer. Then it goes full screen by itself.");
+  clicked = !!S.click;
   volume.style.setProperty("--vol", p && !p.muted ? p.vol : 0);
   type.hidden = !t;
   if (t && t.id !== boxFor) {
@@ -105,7 +116,7 @@ async function listen() {
   let v = -1, wait = 500;
   while (ear === me && link === mine) {
     try {
-      const r = await call(`look?v=${v}&here=${here}`, mine.key, null, me.signal);
+      const r = await poll(`look?v=${v}&here=${here}`, mine.key, me.signal, 18e3);
       if (ear !== me) return;
       if (r.v !== v || r.here !== here) {
         v = r.v; here = r.here; S = r.state || {};
@@ -125,6 +136,13 @@ async function listen() {
   }
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && link) listen(); else ear?.abort(); });
+window.addEventListener("pageshow", e => { if (e.persisted && link) listen(); });
+window.addEventListener("online", () => { if (link) listen(); });
+
+// Swiping back by accident does not leave the remote: that takes a second time.
+let guarded = false;
+document.addEventListener("pointerdown", () => { if (!guarded && link) { guarded = true; history.pushState({ stay: 1 }, ""); } }, true);
+window.addEventListener("popstate", () => { if (!guarded) return; guarded = false; if (link) toast("Go back once more to leave. You stay connected."); });
 
 function ended(why = "The connection with the screen has ended.") {
   link = null; queue.length = 0; ear?.abort();
@@ -133,7 +151,7 @@ function ended(why = "The connection with the screen has ended.") {
 }
 function ask(why) {
   main.replaceChildren(h("div", { className: "gate" }, h("div", null, h("h1", null, "Phone as remote"),
-    h("p", { className: "quiet" }, why && [why, " "], "On the TV or computer, choose the remote in the corner. Scan the code there with your camera, or type its PIN here."), pinForm(begin), h("p", null, h("a", { className: "link", href: "./" }, "Open MyTV on this device")))));
+    why && h("p", { className: "quiet" }, why), waysIn(begin), h("p", null, h("a", { className: "link", href: "./" }, "Open MyTV on this device")))));
 }
 function begin() {
   link = paired.get(); S = {}; here = true;
@@ -144,5 +162,6 @@ function begin() {
 const code = decodeURIComponent(location.hash.slice(1));
 if (code) history.replaceState(null, "", location.pathname);
 try { if (code) await join(code); } catch (e) { if (!paired.get()) ask(e.message); else toast(e.message); }
+if (opened) { const m = await api("me").catch(() => null); if (m?.user && !m.tv) await api("logout", {}).catch(() => null); } // the list of screens asks to sign in again; the remote itself goes on
 if (paired.get()) begin(); else if (!main.firstChild) ask();
 window.addEventListener("hashchange", () => location.reload());

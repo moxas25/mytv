@@ -33,6 +33,7 @@ const PATHS = {
   sound: '<path class="f" d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="M15.500 9a4.500 4.500 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/>',
   mute: '<path class="f" d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z"/><path d="m16 9.500 5 5M21 9.500l-5 5"/>',
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  mini: '<rect x="3" y="5" width="18" height="14" rx="1.500"/><rect x="12" y="12" width="6.500" height="4.500" rx=".500" style="fill:currentColor"/>',
   small: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   subs: '<rect x="3" y="5" width="18" height="14" rx="1.500"/><path d="M7 14.500h4M14 14.500h3M7 11h2"/>',
   check: '<path d="m5 12.500 5 5 9-11"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15z"/><path d="M10 21.500h4"/>', moon: '<path d="M19.500 14.500A8.500 8.500 0 0 1 9.500 4.500a8.500 8.500 0 1 0 10 10z"/>', mark: '<path d="M6 4h12v16.500l-6-4.500-6 4.500z"/>', stack: '<rect x="4" y="9" width="16" height="11" rx="1.500"/><path d="M6.500 6h11M9 3h6"/>', dots: '<path d="M5 12h.010M12 12h.010M19 12h.010" style="stroke-width:3.500"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M12 5v14M5 12h14"/>',
@@ -95,6 +96,19 @@ export const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem("kk." + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem("kk." + k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
+
+// ---- signing in again
+// Only the TV box stays signed in. On every other device, opening MyTV asks for the password: typing the address, a bookmark, a new tab,
+// or coming back after half an hour. Reloading, and going from one page of MyTV to another, is not opening it.
+const AWAY = 30 * 60e3;
+const mark = () => { try { return !!sessionStorage.getItem("kk.in"); } catch { return false; } };
+const wasAway = () => Date.now() - store.get("here", 0) > AWAY;
+export function stillHere() { store.set("here", Date.now()); try { sessionStorage.setItem("kk.in", "1"); } catch { /* private mode */ } }
+export const awayTooLong = () => mark() && wasAway();
+export const opened = (() => {
+  const inside = document.referrer.startsWith(location.origin + "/"), how = performance.getEntriesByType("navigation")[0]?.type;
+  return mark() && wasAway() || !inside && (how === "navigate" || !mark());
+})();
 
 export function logo(c) {
   const box = h("span", { className: "logo" });
