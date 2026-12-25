@@ -1,5 +1,5 @@
 // The big picture at the top of Home, and rows of posters with arrows.
-import { h, icon, api, toast, length } from "./lib.js";
+import { h, icon, api, toast, length, picOf } from "./lib.js";
 
 const SHOW = 9000; // how long each title stays
 
@@ -8,7 +8,7 @@ export function banner(list, extra) {
   const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pics = list.map((c, i) => h("div", { className: "pic" }));
   const load = i => { // only fetch a picture when it is about to be shown
-    const c = list[i], src = c.backdrop ? `/api/items/${c.id}/image/backdrop` : c.kind === "show" ? `/api/items/${c.first_episode}/image/thumb` : c.thumb ? `/api/items/${c.id}/image/thumb` : null;
+    const c = list[i], src = c.backdrop ? picOf(c.id, "backdrop", c.pv) : c.kind === "show" ? `/api/items/${c.first_episode}/image/thumb` : c.thumb ? `/api/items/${c.id}/image/thumb` : null;
     if (src && !pics[i].firstChild) pics[i].append(h("img", { src, alt: "", onerror: e => e.target.remove() }));
   };
   const text = h("div", { className: "say" });

@@ -175,6 +175,12 @@ Settings, **Colors**: black with blue is the default. Choose another ready-made 
 
 Anyone at a screen can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
 
+## Your own posters and banners
+
+Open a film or show and choose **Edit** (administrators only). For the poster and the banner you can **Upload** a picture or paste a **Link** to one. MyTV saves a copy, so it keeps working when the link disappears. Your picture always goes before the one from TMDB, also after MyTV looks things up again. **Remove** brings the other one back. The banner is the big picture behind the title, on Home and in TV mode.
+
+The title and year are in the same place, for when TMDB found the wrong film.
+
 ## Watching shows
 
 - **Continue watching** on Home has what you watched last at the front: the episode you were in, or the next one. Point at a card and press the cross to remove it, or use the button on the page of the show. It comes back when you watch it again.

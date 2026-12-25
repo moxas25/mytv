@@ -131,7 +131,7 @@ def _adopt():
         raise RuntimeError(f"Close Kijkkast first, then start MyTV again. ({e})") from None
 
 
-PATHS = {"libraries": ["path"], "items": ["path", "poster", "backdrop", "thumb", "logo"], "shared": ["path", "thumb"], "recordings": ["path"]}
+PATHS = {"libraries": ["path"], "items": ["path", "poster", "backdrop", "thumb", "logo", "own_poster", "own_backdrop"], "shared": ["path", "thumb"], "recordings": ["path"]}
 
 
 def _moved():
@@ -172,6 +172,10 @@ def init():
         run("ALTER TABLE users ADD COLUMN avatar TEXT")
         run("ALTER TABLE users ADD COLUMN theme TEXT")
         run("ALTER TABLE items ADD COLUMN logo TEXT")
+    if "own_poster" not in {r["name"] for r in all("PRAGMA table_info(items)")}:  # added in 2.4
+        run("ALTER TABLE items ADD COLUMN own_poster TEXT")
+        run("ALTER TABLE items ADD COLUMN own_backdrop TEXT")
+        run("ALTER TABLE items ADD COLUMN pv INTEGER NOT NULL DEFAULT 0")  # goes up when a picture changes, so browsers fetch it again
     if "flag" not in {r["name"] for r in all("PRAGMA table_info(playlists)")}:  # added in 1.4
         run("ALTER TABLE playlists ADD COLUMN flag TEXT")
     if "intro_state" not in {r["name"] for r in all("PRAGMA table_info(items)")}:  # added in 2.1

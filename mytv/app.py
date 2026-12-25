@@ -19,7 +19,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, address as home_name, box, db, ff, flags, intro, iptv, metadata, mover, pair, recorder, scanner, share, storage, streaming
+from . import __version__, address as home_name, artwork, box, db, ff, flags, intro, iptv, metadata, mover, pair, recorder, scanner, share, storage, streaming
 
 log = logging.getLogger("mytv")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -77,6 +77,7 @@ async def _box_error(_r, e):
     return JSONResponse({"detail": str(e)}, 422)
 
 
+@app.exception_handler(artwork.ArtError)
 @app.exception_handler(recorder.RecordError)
 @app.exception_handler(mover.MoveError)
 async def _plain_error(_r, e):
@@ -374,9 +375,9 @@ def delete_user(uid: int, u=Depends(admin)):
 # ---- library --------------------------------------------------------------
 
 CARD = """SELECT i.id,i.kind,i.title,i.year,i.season,i.episode,i.duration,i.parent_id,i.rating,i.added,i.genres,
-  (i.poster IS NOT NULL AND i.poster!='') AS poster, (i.backdrop IS NOT NULL AND i.backdrop!='') AS backdrop,
+  COALESCE(i.own_poster,i.poster,'')!='' AS poster, COALESCE(i.own_backdrop,i.backdrop,'')!='' AS backdrop, i.pv, s.pv AS show_pv,
   (i.thumb IS NOT NULL AND i.thumb!='') AS thumb, (i.logo IS NOT NULL AND i.logo!='') AS logo, s.title AS show_title,
-  (s.backdrop IS NOT NULL AND s.backdrop!='') AS show_backdrop,
+  COALESCE(s.own_backdrop,s.backdrop,'')!='' AS show_backdrop,
   COALESCE(p.position,0) AS position, COALESCE(p.watched,0) AS watched, COALESCE(p.updated,0) AS seen_at, (f.item_id IS NOT NULL) AS fav
   FROM items i LEFT JOIN items s ON s.id=i.parent_id
   LEFT JOIN progress p ON p.item_id=i.id AND p.user_id=:u LEFT JOIN item_favs f ON f.item_id=i.id AND f.user_id=:u """
@@ -440,7 +441,7 @@ def _next_episode(show_id, u, after=None):
 
 def _banner(u) -> list[dict]:
     """What the big picture at the top of Home shows: things you have not seen yet, with a good picture and new first."""
-    rows = cards("WHERE i.kind IN ('movie','show') AND COALESCE(p.watched,0)=0 ORDER BY (i.backdrop IS NOT NULL AND i.backdrop!='') DESC, i.added DESC, i.id DESC LIMIT 14", u)
+    rows = cards("WHERE i.kind IN ('movie','show') AND COALESCE(p.watched,0)=0 ORDER BY COALESCE(i.own_backdrop,i.backdrop,'')!='' DESC, i.added DESC, i.id DESC LIMIT 14", u)
     rows = [r for r in rows if not r["watched"]][:6]
     for r in rows:
         r["overview"] = db.val("SELECT overview FROM items WHERE id=?", r["id"])
@@ -513,6 +514,8 @@ def item(iid: int, u=Depends(user)):
     it = _item(iid)
     out = cards("WHERE i.id=:i", u, i=iid)[0]
     out.update(overview=it["overview"], genres=json.loads(it["genres"] or "[]"))
+    if it["kind"] in ("movie", "show"):
+        out["art_from"] = {w: artwork.source(it, w) for w in artwork.WHICH}
     if it["kind"] == "show":
         out["list"] = cards("WHERE i.parent_id=:i ORDER BY (i.season=0), i.season, i.episode", u, i=iid)
         texts = {r["id"]: r["overview"] for r in db.all("SELECT id,overview FROM items WHERE parent_id=?", iid)}
@@ -531,8 +534,6 @@ def item(iid: int, u=Depends(user)):
                    subs=[{"label": s["label"], "lang": s["lang"]} for s in scanner.subtitles(it)], size=it["size"], file=Path(it["path"]).name)
         if it["kind"] == "episode":
             out["next"] = _next_episode(it["parent_id"], u, it)
-            show = db.one("SELECT poster,backdrop FROM items WHERE id=?", it["parent_id"])
-            out["show_backdrop"] = bool(show and show["backdrop"])
             out["prefs"] = db.one("SELECT audio,subs FROM show_prefs WHERE user_id=? AND show_id=?", u["id"], it["parent_id"]) or {"audio": None, "subs": None}
             out["intro"] = _intro(it)
     out["continuing"] = any((c["parent_id"] if c["kind"] == "episode" else c["id"]) == iid for c in _continue(u))
@@ -596,7 +597,10 @@ def forget(iid: int, u=Depends(user)):
 def image(iid: int, which: str, small: bool = False, _=Depends(user)):
     if which not in ("poster", "backdrop", "thumb", "logo"):
         bad("Unknown image.", 404)
-    p = _item(iid)[which]
+    it = _item(iid)
+    p = it[which]
+    if (own := it.get(artwork.WHICH.get(which))) and os.path.exists(own):
+        p = own
     if not p or not os.path.exists(p):
         bad("No image.", 404)
     if small and which == "backdrop":  # rows with many large pictures are heavy for a mini PC
@@ -608,6 +612,44 @@ def image(iid: int, which: str, small: bool = False, _=Depends(user)):
                 tmp.replace(s)
         p = s if s.exists() else p
     return FileResponse(p, headers={"Cache-Control": "private, max-age=3600"})
+
+
+def _dressable(iid: int, which: str) -> int:
+    if which not in artwork.WHICH:
+        bad("Unknown image.", 404)
+    if _item(iid)["kind"] not in ("movie", "show"):
+        bad("Only films and shows have a poster and a banner.")
+    return iid
+
+
+def _art_now(iid: int) -> dict:
+    it = _item(iid)
+    return {"pv": it["pv"], "art_from": {w: artwork.source(it, w) for w in artwork.WHICH}}
+
+
+@app.put("/api/items/{iid}/art/{which}", dependencies=[Depends(admin)])
+async def art_upload(iid: int, which: str, request: Request):
+    await asyncio.to_thread(_dressable, iid, which)
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > artwork.MOST:
+            bad("This picture is too big. The limit is 30 MB.", 413)
+    await asyncio.to_thread(artwork.save, iid, which, bytes(data))
+    return await asyncio.to_thread(_art_now, iid)
+
+
+@app.post("/api/items/{iid}/art/{which}", dependencies=[Depends(admin)])
+def art_link(iid: int, which: str, url: str = Body(embed=True)):
+    _dressable(iid, which)
+    artwork.save(iid, which, artwork.fetch(url))
+    return _art_now(iid)
+
+
+@app.delete("/api/items/{iid}/art/{which}", dependencies=[Depends(admin)])
+def art_remove(iid: int, which: str):
+    artwork.remove(_dressable(iid, which), which)
+    return _art_now(iid)
 
 
 @app.get("/api/items/{iid}/file")

@@ -1,5 +1,5 @@
 // TV mode: icons on the left, rows below, and above them the film that is selected.
-import { h, icon, api, length, clock, logo, flag, store } from "./lib.js";
+import { h, icon, api, length, clock, logo, flag, store, picOf } from "./lib.js";
 import { ago } from "./history.js";
 
 const wide = matchMedia("(min-width: 801px)");
@@ -14,14 +14,14 @@ const lately = {};         // the selected card of each row, for up and down
 function picture(c) {
   const img = (id, which) => `/api/items/${id}/image/${which}`;
   if (c.kind === "episode" || c.kind === "recording" || c.kind === "shared") return c.thumb ? img(c.id, "thumb") : null;
-  return c.backdrop ? img(c.id, "backdrop?small=1") : c.thumb ? img(c.id, "thumb") : c.kind === "show" && c.first_episode ? img(c.first_episode, "thumb") : null;
+  return c.backdrop ? picOf(c.id, "backdrop", c.pv, "&small=1") : c.thumb ? img(c.id, "thumb") : c.kind === "show" && c.first_episode ? img(c.first_episode, "thumb") : null;
 }
-const large = c => c.backdrop ? `/api/items/${c.id}/image/backdrop` : c.show_backdrop ? `/api/items/${c.parent_id}/image/backdrop` : picture(c);
+const large = c => c.backdrop ? picOf(c.id, "backdrop", c.pv) : c.show_backdrop ? picOf(c.parent_id, "backdrop", c.show_pv) : picture(c);
 const nameOf = c => c.kind === "episode" ? c.show_title : c.title;
 
 function filmCard(c, resume) {
   const src = picture(c), text = h("span", { className: "ttl" }, nameOf(c), c.kind === "episode" && h("small", { className: "num" }, `S${c.season} E${c.episode}`));
-  const mark = c.logo && c.backdrop && h("img", { className: "mark", src: `/api/items/${c.id}/image/logo`, alt: c.title, loading: "lazy", onerror: e => e.target.replaceWith(text) });
+  const mark = c.logo && c.backdrop && h("img", { className: "mark", src: picOf(c.id, "logo", c.pv), alt: c.title, loading: "lazy", onerror: e => e.target.replaceWith(text) });
   return h("a", { className: "tcard", href: resume ? `#/watch/${c.id}` : `#/item/${c.id}`, "aria-label": nameOf(c) }, src && h("img", { src, alt: "", loading: "lazy", onerror: e => e.target.remove() }), mark || text,
     c.position > 0 && c.duration > 0 && h("i", { className: "bar", style: { width: Math.min(100, c.position / c.duration * 100) + "%" } }), c.watched > 0 ? h("span", { className: "seen" }, icon("check")) : c.fresh > 0 && h("span", { className: "seen new" }, (c.count || c.kind === "show") && Math.max(c.count || 0, c.fresh) > 1 ? `${Math.max(c.count || 0, c.fresh)} new` : "New"));
 }
@@ -40,7 +40,7 @@ export function tvHome(d) {
     clearTimeout(timer);
     const fact = (...x) => h("div", { className: "facts num" }, x.filter(Boolean).map(f => f.nodeType ? f : h("span", null, f)));
     const paint = overview => say.replaceChildren(...(channel ? [h("h1", null, c.now?.title || c.name), fact(h("span", null, flag(c.flag), c.name), c.now && `${clock(c.now.start)} to ${clock(c.now.stop)}`, c.next && `Then: ${c.next.title}`), c.now?.descr && h("p", null, c.now.descr)]
-      : [c.logo ? h("img", { className: "biglogo", src: `/api/items/${c.id}/image/logo`, alt: c.title, onerror: e => e.target.replaceWith(h("h1", null, c.title)) }) : h("h1", null, nameOf(c)),
+      : [c.logo ? h("img", { className: "biglogo", src: picOf(c.id, "logo", c.pv), alt: c.title, onerror: e => e.target.replaceWith(h("h1", null, c.title)) }) : h("h1", null, nameOf(c)),
         fact(c.rating && h("span", { className: "rate" }, icon("star", "on"), c.rating.toFixed(1)), c.kind === "episode" && `Season ${c.season}, episode ${c.episode}: ${c.title}`, c.year, c.kind === "show" ? `${c.episodes} episode${c.episodes === 1 ? "" : "s"}` : c.position > 0 ? `${length(c.duration - c.position)} left`  : length(c.duration), c.why ? c.why === "resume" ? `Watched ${ago(c.seen_at)}` : c.why === "new" ? "New episode" : "Next episode" : c.genres?.slice(0, 2).join(", ")),
         overview && h("p", null, overview)]).filter(Boolean));
     paint(details.get(c.id));

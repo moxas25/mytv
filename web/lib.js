@@ -108,6 +108,9 @@ export function logo(c) {
   return box;
 }
 
+/** The address of a picture. It changes with the picture, so a browser never shows an old one. */
+export const picOf = (id, which, v, more = "") => `/api/items/${id}/image/${which}?v=${v || 0}${more}`;
+
 /** Things that app.js makes and other parts use: dialog, form, confirmBox. */
 export const ui = {};
 

@@ -1,6 +1,7 @@
 // Pages and navigation.
-import { h, icon, api, toast, clock, length, store, logo, star, channelRow, endless, flag, marks, ui } from "./lib.js";
+import { h, icon, api, toast, clock, length, store, logo, star, channelRow, endless, flag, marks, ui, picOf } from "./lib.js";
 import { recordProgramme, recordShow, stopShow, cancelRecording, recordingsPage } from "./record.js";
+import { editTitle } from "./edit.js";
 import { ago, historyPage } from "./history.js";
 import { foldersPage } from "./folders.js";
 import { storagePanel } from "./storage.js";
@@ -206,7 +207,7 @@ const every = (fn, ms) => { stopPolling(); poll = setInterval(fn, ms); };
 
 const COLOURS = ["#4b3f8f", "#2c6b74", "#8a3f5d", "#3f6a45", "#8a5a2c", "#355a9c"];
 function art(c, still) {
-  const src = w => `/api/items/${c.id}/image/${w}`;
+  const src = w => picOf(c.id, w, c.pv);
   const box = h("div", { className: "art" + (still ? " still" : ""), style: { "--c": COLOURS[c.id % COLOURS.length] } });
   const label = c.kind === "episode" && still ? null : h("div", { className: "made-up wide" }, c.title);
   const pic = still ? (c.thumb ? "thumb" : c.backdrop ? "backdrop" : null) : c.poster ? "poster" : c.thumb ? "thumb" : null;
@@ -302,7 +303,7 @@ async function title(id) {
   const show = d.kind === "show", ep = d.kind === "episode";
   const target = show ? d.next : d;
   const resume = target?.position > 0;
-  const back = d.backdrop ? `/api/items/${d.id}/image/backdrop` : d.show_backdrop ? `/api/items/${d.parent_id}/image/backdrop`
+  const back = d.backdrop ? picOf(d.id, "backdrop", d.pv) : d.show_backdrop ? picOf(d.parent_id, "backdrop", d.show_pv)
     : `/api/items/${show ? d.first_episode : d.id}/image/thumb`;
   const seenBtn = h("button", { className: "btn", type: "button", onclick: async () => { await api(`items/${d.id}/watched`, { watched: !d.watched }); route(); } },
     icon("check", d.watched ? "" : "quiet"), d.watched ? "Mark as not watched" : "Mark as watched");
@@ -320,7 +321,7 @@ async function title(id) {
         target && h("a", { className: "btn main", "data-first": "", href: `#/watch/${target.id}` }, icon("play"), show ? `${resume ? "Resume" : "Play"} S${target.season} E${target.episode}` : resume ? "Resume" : "Play"),
         resume && h("a", { className: "btn", href: `#/watch/${target.id}?t=0` }, "Play from the start"), fav, seenBtn,
         d.continuing && h("button", { className: "btn", type: "button", onclick: async e => { const b = e.currentTarget; try { await api(`items/${d.id}/hide`, {}); } catch (x) { return toast(x.message); } b.previousElementSibling.focus(); b.remove(); toast("Removed. It comes back when you watch it again."); } }, icon("x"), "Remove from Continue watching"),
-        me.is_admin && !ep && !["shared", "recording"].includes(d.kind) && h("button", { className: "btn square", type: "button", title: "Wrong film or title?", "aria-label": "Correct the title", onclick: () => fixTitle(d) }, icon("pen")))));
+        me.is_admin && !ep && !["shared", "recording"].includes(d.kind) && h("button", { className: "btn", type: "button", onclick: () => editTitle(d, route) }, icon("pen"), "Edit"))));
   const out = h("div", { className: "title-page" }, h("div", { className: "behind" }, h("img", { src: back, alt: "", onerror: e => e.target.remove() })), top);
   if (show && d.coming) top.querySelector(".facts").after(h("p", { className: "airs" }, `Season ${d.coming.season}, episode ${d.coming.episode} comes out on ${airs(d.coming.air)}`));
   if (show) out.append(episodes(d));
@@ -359,15 +360,6 @@ function episodes(d) {
 function goOn(c) {
   const ep = c.kind === "episode" ? `S${c.season} E${c.episode}` : "";
   return c.why === "resume" ? [ep, `${length(c.duration - c.position)} left`].filter(Boolean).join(", ") : `${c.why === "new" ? "New" : "Next"}: ${ep}, ${c.title}`;
-}
-
-function fixTitle(d) {
-  const t = h("input", { value: d.title, required: true }), y = h("input", { value: d.year || "", inputMode: "numeric", pattern: "[0-9]{4}", placeholder: "For example 1999" });
-  dialog("Correct the title", form("Save title", async () => {
-    const r = await api(`items/${d.id}/match`, { title: t.value, year: +y.value || null });
-    toast(r.found === null ? "Title saved" : r.found ? "Found. Poster and description updated." : "Title saved, but TMDB does not know it.");
-    route();
-  }, h("label", null, "Title", t), h("label", null, "Year", y)));
 }
 
 // ---- live TV

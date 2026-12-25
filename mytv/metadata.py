@@ -75,9 +75,9 @@ def match(item: dict) -> bool:
     date = d.get("first_air_date" if kind == "tv" else "release_date") or ""
     poster = _image(d.get("poster_path"), "w500", f"poster-{item['id']}") or item["poster"]
     backdrop = _image(d.get("backdrop_path"), "w1280", f"backdrop-{item['id']}") or item["backdrop"]
-    db.run("UPDATE items SET title=?,year=?,overview=?,genres=?,rating=?,poster=?,backdrop=?,logo=?,tmdb_id=?,meta_state=1,eps_checked=NULL WHERE id=?",
+    db.run("UPDATE items SET title=?,year=?,overview=?,genres=?,rating=?,poster=?,backdrop=?,logo=?,pv=?,tmdb_id=?,meta_state=1,eps_checked=NULL WHERE id=?",
            d.get(name) or item["title"], int(date[:4]) if date[:4].isdigit() else item["year"], d.get("overview"),
-           json.dumps([g["name"] for g in d.get("genres", [])]), d.get("vote_average") or None, poster, backdrop, logo,
+           json.dumps([g["name"] for g in d.get("genres", [])]), d.get("vote_average") or None, poster, backdrop, logo, int(time.time() * 1000),
            d["id"], item["id"])
     if kind == "tv":
         db.run("UPDATE items SET meta_state=0 WHERE parent_id=?", item["id"])
