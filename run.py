@@ -32,6 +32,12 @@ def check_data():
         sys.exit(f"MyTV can't write in its data folder {db.DATA} ({e.strerror}). Let {who} write there and start MyTV again.")
 
 
+def not_hung_up(record: logging.LogRecord) -> bool:
+    """Windows reports an error each time a browser closes a connection early, for example when someone changes channel."""
+    gone = record.exc_info and isinstance(record.exc_info[1], (ConnectionResetError, ConnectionAbortedError))
+    return not (gone and "_call_connection_lost" in record.getMessage())
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="MyTV media server")
     ap.add_argument("--port", type=int, default=8787)
@@ -40,6 +46,7 @@ if __name__ == "__main__":
     os.environ["MYTV_HOST"] = a.host  # so the Share page can warn when phones can't get in
     os.environ["MYTV_RUNS_ON"] = str(a.port)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.getLogger("asyncio").addFilter(not_hung_up)
     check_data()
     if os.environ.get("MYTV_CONTAINER") == "1":
         print(f"MyTV is starting on port {a.port}", flush=True)
