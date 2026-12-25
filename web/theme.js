@@ -81,7 +81,7 @@ export function themePanel(me) {
 }
 
 /** Mixes any two colors. The whole page shows them at once; `done` gets them, or nothing when someone changes their mind. */
-function mixer(start, first, show, done) {
+export function mixer(start, first, show, done, names = ["Background", "Accent"], heading = "Your own colors") {
   const cols = [...start], mixed = cols.map(hsl);
   let at = first, saved = false;
   const text = h("input", { type: "text", className: "num", maxLength: 7, spellcheck: false, autocapitalize: "none", autocomplete: "off", "aria-label": "Color code", oninput: () => {
@@ -93,7 +93,7 @@ function mixer(start, first, show, done) {
     return { el, row: h("label", { className: "slide" }, h("span", null, label), el) };
   };
   const bars = [slide("Color", 0, 355, 5), slide("Strength", 1, 100, 2), slide("Brightness", 2, 100, 2)];
-  const tabs = ["Background", "Accent"].map((n, i) => h("button", { type: "button", className: "pickone", onclick: () => { at = i; paint(); } }, h("i"), n));
+  const tabs = names.map((n, i) => h("button", { type: "button", className: "pickone", onclick: () => { at = i; paint(); } }, h("i"), n));
   function paint() {
     const [hue, s, l] = mixed[at];
     [hue, s * 100, l * 100].forEach((v, i) => { if (document.activeElement !== bars[i].el || Math.abs(bars[i].el.value - v) > 3) bars[i].el.value = v; });
@@ -104,11 +104,11 @@ function mixer(start, first, show, done) {
     if (document.activeElement !== text) text.value = cols[at];
     show(cols.join());
   }
-  const d = ui.dialog("Your own colors", h("div", { className: "mixer" }, h("div", { className: "pickones" }, tabs), bars.map(b => b.row), h("label", { className: "slide" }, h("span", null, "Color code"), text),
-    h("p", { className: "small quiet" }, "MyTV adjusts a color a little when text would be hard to read on it."),
+  const d = ui.dialog(heading, h("div", { className: "mixer" }, h("div", { className: "pickones" }, tabs), bars.map(b => b.row), h("label", { className: "slide" }, h("span", null, "Color code"), text),
+    names.length > 1 && h("p", { className: "small quiet" }, "MyTV adjusts a color a little when text would be hard to read on it."),
     h("div", { className: "add" }, h("button", { type: "button", className: "btn main", onclick: () => { saved = true; d.close(); done(cols.join()); } }, "Save"), h("button", { type: "button", className: "btn", onclick: () => d.close() }, "Cancel"))));
   d.classList.add("mixing");
   d.addEventListener("close", () => saved || done());
   paint();
-  tabs[at].focus();
+  (names.length > 1 ? tabs[at] : bars[0].el).focus();
 }

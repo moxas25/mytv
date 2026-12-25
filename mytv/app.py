@@ -19,7 +19,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, address as home_name, artwork, box, db, ff, flags, intro, iptv, metadata, mover, pair, recorder, scanner, share, storage, streaming
+from . import __version__, address as home_name, artwork, box, db, ff, flags, intro, iptv, metadata, mover, opensubs, pair, recorder, scanner, share, storage, streaming
 
 log = logging.getLogger("mytv")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -78,6 +78,7 @@ async def _box_error(_r, e):
 
 
 @app.exception_handler(artwork.ArtError)
+@app.exception_handler(opensubs.SubsError)
 @app.exception_handler(recorder.RecordError)
 @app.exception_handler(mover.MoveError)
 async def _plain_error(_r, e):
@@ -378,9 +379,10 @@ CARD = """SELECT i.id,i.kind,i.title,i.year,i.season,i.episode,i.duration,i.pare
   COALESCE(i.own_poster,i.poster,'')!='' AS poster, COALESCE(i.own_backdrop,i.backdrop,'')!='' AS backdrop, i.pv, s.pv AS show_pv,
   (i.thumb IS NOT NULL AND i.thumb!='') AS thumb, (i.logo IS NOT NULL AND i.logo!='') AS logo, s.title AS show_title,
   COALESCE(s.own_backdrop,s.backdrop,'')!='' AS show_backdrop,
-  COALESCE(p.position,0) AS position, COALESCE(p.watched,0) AS watched, COALESCE(p.updated,0) AS seen_at, (f.item_id IS NOT NULL) AS fav
+  COALESCE(p.position,0) AS position, COALESCE(p.watched,0) AS watched, COALESCE(p.updated,0) AS seen_at, (f.item_id IS NOT NULL) AS fav, (w.item_id IS NOT NULL) AS listed
   FROM items i LEFT JOIN items s ON s.id=i.parent_id
-  LEFT JOIN progress p ON p.item_id=i.id AND p.user_id=:u LEFT JOIN item_favs f ON f.item_id=i.id AND f.user_id=:u """
+  LEFT JOIN progress p ON p.item_id=i.id AND p.user_id=:u LEFT JOIN item_favs f ON f.item_id=i.id AND f.user_id=:u
+  LEFT JOIN watchlist w ON w.item_id=i.id AND w.user_id=:u """
 
 
 def _fresh(u) -> dict[int, list[int]]:
@@ -474,6 +476,7 @@ def home(u=Depends(user)):
             "movies": cards("WHERE i.kind='movie' ORDER BY i.added DESC, i.id DESC LIMIT 24", u),
             "shows": cards("WHERE i.kind='show' ORDER BY (SELECT MAX(added) FROM items e WHERE e.parent_id=i.id) DESC LIMIT 24", u),
             "recordings": cards("WHERE i.kind='recording' ORDER BY i.added DESC LIMIT 24", u),
+            "watchlist": _watchlist(u, 24, False), "collections": _collections(u),
             "favs": cards("WHERE f.item_id IS NOT NULL ORDER BY i.title COLLATE NOCASE", u),
             "libraries": db.val("SELECT COUNT(*) FROM libraries WHERE kind IN ('movies','shows') OR EXISTS(SELECT 1 FROM shared) OR EXISTS(SELECT 1 FROM recordings)"), "playlists": db.val("SELECT COUNT(*) FROM playlists")}
 
@@ -531,7 +534,7 @@ def item(iid: int, u=Depends(user)):
     else:
         p = json.loads(it["probe"])
         out.update(video=p["video"], audio=[{**a, "language": scanner.LANGS.get(a["lang"], a["lang"])} for a in p["audio"]],
-                   subs=[{"label": s["label"], "lang": s["lang"]} for s in scanner.subtitles(it)], size=it["size"], file=Path(it["path"]).name)
+                   subs=[{"label": s["label"], "lang": s["lang"], "found": s.get("found")} for s in scanner.subtitles(it)], size=it["size"], file=Path(it["path"]).name)
         if it["kind"] == "episode":
             out["next"] = _next_episode(it["parent_id"], u, it)
             out["prefs"] = db.one("SELECT audio,subs FROM show_prefs WHERE user_id=? AND show_id=?", u["id"], it["parent_id"]) or {"audio": None, "subs": None}
@@ -706,6 +709,203 @@ def watched(iid: int, watched: bool = Body(embed=True), u=Depends(user)):
 def fav_item(iid: int, on: bool = Body(embed=True), u=Depends(user)):
     _item(iid)
     db.run("INSERT OR IGNORE INTO item_favs VALUES(?,?)" if on else "DELETE FROM item_favs WHERE user_id=? AND item_id=?", u["id"], iid)
+    return {"ok": True}
+
+
+# ---- watchlist and collections
+
+def _watchlist(u, limit=1000, all_of_it=True):
+    """Newest first. On Home, what is already watched makes room."""
+    rest = "" if all_of_it else " AND NOT (i.kind='movie' AND COALESCE(p.watched,0))"
+    return cards(f"WHERE w.item_id IS NOT NULL{rest} ORDER BY w.added DESC, i.id DESC LIMIT {limit}", u)
+
+
+@app.get("/api/watchlist")
+def watchlist(u=Depends(user)):
+    return _watchlist(u)
+
+
+@app.post("/api/items/{iid}/list")
+def list_item(iid: int, on: bool = Body(embed=True), u=Depends(user)):
+    if _item(iid)["kind"] not in ("movie", "show"):
+        bad("Only films and shows can be on your watchlist.")
+    if on:
+        db.run("INSERT OR IGNORE INTO watchlist VALUES(?,?,?)", u["id"], iid, int(time.time()))
+    else:
+        db.run("DELETE FROM watchlist WHERE user_id=? AND item_id=?", u["id"], iid)
+    return {"ok": True}
+
+
+IN_COLLECTION = {"added": "ci.added, i.id", "year": "i.year IS NULL, i.year, i.title COLLATE NOCASE", "title": "i.title COLLATE NOCASE"}
+
+
+def _collection(cid: int, u=None) -> dict:
+    """With `u`: only for someone who may change it."""
+    c = db.one("SELECT * FROM collections WHERE id=?", cid) or bad("This collection is gone.", 404)
+    if u and not (u["is_admin"] or c["user_id"] == u["id"]):
+        bad("Only the person who made this collection or an administrator can change it.", 403)
+    return c
+
+
+def _in(c: dict, u, limit=1000) -> list[dict]:
+    ids = [r["id"] for r in db.all(f"SELECT i.id FROM collection_items ci JOIN items i ON i.id=ci.item_id WHERE ci.collection_id=? ORDER BY {IN_COLLECTION.get(c['sort'], IN_COLLECTION['added'])} LIMIT ?", c["id"], limit)]
+    found = {r["id"]: r for r in cards(f"WHERE i.id IN ({','.join(map(str, ids))})", u)} if ids else {}
+    return [found[i] for i in ids]
+
+
+def _collections(u) -> list[dict]:
+    """For the overview: the name, how many, and four to show."""
+    count = {r["collection_id"]: r["n"] for r in db.all("SELECT collection_id,COUNT(*) n FROM collection_items GROUP BY collection_id")}
+    return [{"id": c["id"], "name": c["name"], "count": count.get(c["id"], 0), "mine": bool(u["is_admin"] or c["user_id"] == u["id"]), "items": _in(c, u, 4)} for c in db.all("SELECT * FROM collections ORDER BY name COLLATE NOCASE")]
+
+
+def _name(text: str) -> str:
+    return re.sub(r"\s+", " ", text).strip()[:80] or bad("Give the collection a name.")
+
+
+@app.get("/api/collections")
+def collections(item: int | None = None, u=Depends(user)):
+    out = _collections(u)
+    if item is not None:
+        have = {r["collection_id"] for r in db.all("SELECT collection_id FROM collection_items WHERE item_id=?", item)}
+        out = [{**c, "has": c["id"] in have} for c in out]
+    return out
+
+
+@app.post("/api/collections")
+def new_collection(name: str = Body(), item: int | None = Body(None), u=Depends(user)):
+    name = _name(name)
+    if db.val("SELECT 1 FROM collections WHERE name=? COLLATE NOCASE", name):
+        bad("There already is a collection with this name.")
+    cid = db.run("INSERT INTO collections(name,user_id,created) VALUES(?,?,?)", name, u["id"], int(time.time())).lastrowid
+    if item is not None:
+        collection_put(cid, [item], True, u)
+    return {"id": cid}
+
+
+@app.get("/api/collections/{cid}")
+def collection(cid: int, u=Depends(user)):
+    c = _collection(cid)
+    return {"id": cid, "name": c["name"], "sort": c["sort"], "mine": bool(u["is_admin"] or c["user_id"] == u["id"]), "items": _in(c, u)}
+
+
+@app.post("/api/collections/{cid}")
+def change_collection(cid: int, name: str | None = Body(None), sort: str | None = Body(None), u=Depends(user)):
+    _collection(cid, u)
+    if name is not None:
+        name = _name(name)
+        if db.val("SELECT 1 FROM collections WHERE name=? COLLATE NOCASE AND id!=?", name, cid):
+            bad("There already is a collection with this name.")
+        db.run("UPDATE collections SET name=? WHERE id=?", name, cid)
+    if sort in IN_COLLECTION:
+        db.run("UPDATE collections SET sort=? WHERE id=?", sort, cid)
+    return {"ok": True}
+
+
+@app.post("/api/collections/{cid}/items")
+def collection_put(cid: int, items: list[int] = Body(), on: bool = Body(), u=Depends(user)):
+    _collection(cid, u)
+    for iid in items[:1000]:
+        if on and _item(iid)["kind"] in ("movie", "show"):
+            db.run("INSERT OR IGNORE INTO collection_items VALUES(?,?,?)", cid, iid, int(time.time()))
+        elif not on:
+            db.run("DELETE FROM collection_items WHERE collection_id=? AND item_id=?", cid, iid)
+    return {"ok": True}
+
+
+@app.delete("/api/collections/{cid}")
+def drop_collection(cid: int, u=Depends(user)):
+    _collection(cid, u)
+    db.run("DELETE FROM collections WHERE id=?", cid)
+    return {"ok": True}
+
+
+@app.get("/api/backdrops")
+def backdrops(_=Depends(user)):
+    """For the screensaver."""
+    return db.all("SELECT id,title,year,pv FROM items WHERE kind IN ('movie','show') AND COALESCE(own_backdrop,backdrop,'')!='' ORDER BY RANDOM() LIMIT 40")
+
+
+# ---- subtitles from OpenSubtitles
+
+def _playable(iid: int) -> dict:
+    it = _item(iid)
+    if it["kind"] not in ("movie", "episode"):
+        bad("Choose a film or an episode.")
+    return it
+
+
+@app.get("/api/opensubs")
+def opensubs_ready(_=Depends(user)):
+    return {"ready": bool(db.setting("os_key", "")), "languages": opensubs.LANGS}
+
+
+@app.get("/api/items/{iid}/findsubs")
+def find_subs(iid: int, lang: str, _=Depends(user)):
+    it = _playable(iid)
+    have = {r["file_id"] for r in db.all("SELECT file_id FROM found_subs WHERE item_id=?", iid)}
+    return [{**s, "have": s["file_id"] in have} for s in opensubs.search(it, lang)]
+
+
+@app.post("/api/items/{iid}/findsubs")
+def get_subs(iid: int, file_id: int = Body(), lang: str = Body(), _=Depends(user)):
+    it = _playable(iid)
+    got = opensubs.fetch(it, file_id, lang)
+    subs = [{"label": s["label"], "lang": s["lang"], "found": s.get("found")} for s in scanner.subtitles(it)]
+    return {"subs": subs, "at": next((i for i, s in enumerate(subs) if s["found"] == got["id"]), -1), "left": got["left"]}
+
+
+@app.delete("/api/findsubs/{sid}")
+def drop_subs(sid: int, _=Depends(user)):
+    opensubs.remove(sid)
+    return {"ok": True}
+
+
+@app.post("/api/settings/opensubs")
+def save_opensubs(key: str = Body(""), name: str = Body(""), password: str = Body(""), _=Depends(admin)):
+    key, name = key.strip() or db.setting("os_key", ""), name.strip()
+    password = password or (db.setting("os_pass", "") if name == db.setting("os_user", "") else "")
+    if not key:
+        bad("Enter your key.")
+    if name and not password:
+        bad("Enter the password of your OpenSubtitles account too, or leave the name empty.")
+    opensubs.check(key, name, password)
+    for k, v in (("os_key", key), ("os_user", name), ("os_pass", password if name else "")):
+        db.set_setting(k, v)
+    return {"ok": True}
+
+
+@app.delete("/api/settings/opensubs")
+def forget_opensubs(_=Depends(admin)):
+    for k in ("os_key", "os_user", "os_pass"):
+        db.set_setting(k, "")
+    return {"ok": True}
+
+
+# ---- reminders
+
+@app.get("/api/reminders")
+def reminders(u=Depends(user)):
+    now = int(time.time())
+    db.run("DELETE FROM reminders WHERE stop<?", now)
+    return {"now": now, "list": db.all("SELECT r.id,r.channel_id,r.title,r.start,r.stop,c.name AS channel FROM reminders r JOIN channels c ON c.id=r.channel_id WHERE r.user_id=? ORDER BY r.start", u["id"])}
+
+
+@app.post("/api/reminders")
+def remind(channel_id: int = Body(), title: str = Body(), start: int = Body(), stop: int = Body(), u=Depends(user)):
+    if not db.val("SELECT 1 FROM channels WHERE id=?", channel_id):
+        bad("This channel is gone.", 404)
+    if not start < stop or stop < time.time():
+        bad("This programme is already over.")
+    if db.val("SELECT COUNT(*) FROM reminders WHERE user_id=?", u["id"]) >= 200:
+        bad("You have 200 reminders. Remove some first.")
+    db.run("INSERT OR IGNORE INTO reminders(user_id,channel_id,title,start,stop) VALUES(?,?,?,?,?)", u["id"], channel_id, title[:200], start, stop)
+    return {"ok": True}
+
+
+@app.delete("/api/reminders/{rid}")
+def forget_reminder(rid: int, u=Depends(user)):
+    db.run("DELETE FROM reminders WHERE id=? AND user_id=?", rid, u["id"])
     return {"ok": True}
 
 
@@ -1129,7 +1329,7 @@ def settings(_=Depends(admin)):
     for p in pls:  # addresses often contain the login
         p["url"] = "Uploaded file" if p["url"].startswith("file:") else re.sub(r"((?:username|password|token|key)=)[^&]+", r"\1•••", p["url"], flags=re.I)
     enc = ff.best_encoder()
-    return {"libraries": libs, "playlists": pls, "tmdb": bool(key), "language": db.setting("language", "en-US"),
+    return {"libraries": libs, "playlists": pls, "tmdb": bool(key), "opensubs": bool(db.setting("os_key", "")), "os_user": db.setting("os_user", ""), "language": db.setting("language", "en-US"),
             "encoder": ff.ENCODER_NAMES[enc], "recordings": str(recorder.folder()), "watching": len(streaming.viewers), "version": __version__}
 
 

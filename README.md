@@ -2,6 +2,20 @@
 
 Your own media server: films, shows and live IPTV channels in one app. It runs on your computer and you watch in the browser on any device in your home.
 
+![Home in TV mode, with a big picture that follows the film you select](docs/tv.jpg)
+
+- **Films and shows** from your own folders, a USB drive or a NAS, with posters, watchlist, collections and skip intro
+- **Live TV** from your own IPTV subscription, with a guide, recording and reminders
+- **Your phone as the remote**: scan a code and go
+- **Everyone their own** history, favourites and colors
+
+| | |
+| --- | --- |
+| ![Films and shows](docs/library.jpg) | ![TV guide](docs/guide.jpg) |
+| ![Home on a computer](docs/home.jpg) | ![On a phone, and the phone as remote](docs/phone.jpg) |
+
+The films in these pictures don't exist. MyTV comes without films, shows or channels; you add your own.
+
 Choose how you want to run it:
 
 - [On your computer](#on-your-computer): Windows, Linux or macOS, double-click and go
@@ -153,6 +167,10 @@ A recording uses one connection to your provider. If you only have one, you can 
 
 An hour takes about 2 to 4 GB. Recordings are kept in `data/recordings`, on a TV box in `/srv/media/Recordings`. Settings can change that.
 
+### Reminders
+
+Choose a programme in the guide and press **Remind me**. A minute before it starts you get a message on every screen where MyTV is open and you are signed in, also in the middle of a film. **Watch** takes you to the channel. Your reminders are on top of the **Recordings** page.
+
 ## Share from your phone
 
 Open **Share** on the TV or computer and scan the QR code with your phone (same wifi). A page opens where you choose photos, videos or music, and they show up on the TV. No account is needed for sending; the code works for two hours and can only be used to send.
@@ -180,6 +198,27 @@ Anyone at a screen can choose a person who is let in without a password there. T
 Open a film or show and choose **Edit** (administrators only). For the poster and the banner you can **Upload** a picture or paste a **Link** to one. MyTV saves a copy, so it keeps working when the link disappears. Your picture always goes before the one from TMDB, also after MyTV looks things up again. **Remove** brings the other one back. The banner is the big picture behind the title, on Home and in TV mode.
 
 The title and year are in the same place, for when TMDB found the wrong film.
+
+## Watchlist and collections
+
+- **Watchlist** on the page of a film or show keeps it for later. The list is on Home and in **Films & shows**, and everyone has their own.
+- **Collections** are films and shows that you put together, such as "Ramadan evenings". Make them in **Films & shows**, **Collections**, or with **More** on the page of a film. Everyone sees them; only the maker and administrators can change them.
+
+## Subtitles
+
+MyTV uses subtitles inside the video and files next to it. For everything else there is **Find subtitles**, in the player (the button with the lines) or under **More** on the page of a film or episode. It searches on OpenSubtitles.com:
+
+1. Make a free account on [opensubtitles.com](https://www.opensubtitles.com/consumers) and choose **New consumer** there to get a key.
+2. Paste the key in Settings, **Subtitles**. Your user name and password are not needed, but give you more downloads per day. Like your IPTV login they are kept readable in the `data` folder.
+
+Results marked "Made for this file" fit best. When the text comes too early or too late, choose **Size, color and timing** in the player.
+
+The size, color and background belong to the screen you are looking at. You can also change them in Settings, **This screen**.
+
+## Sleep timer and screensaver
+
+- **Sleep timer**: in the player, the same button as subtitles. Stop after 30, 60 or 90 minutes, or after this film or episode. A minute before the end you can add 30 minutes. After that the screen stays dark until you touch something.
+- **Screensaver**: after 5 minutes without anyone touching anything, MyTV shows the banners of your own films and shows with a clock. Change the time or turn it off in Settings, **This screen**. On phones it is off.
 
 ## Watching shows
 
@@ -277,5 +316,11 @@ Python with FastAPI and SQLite in `mytv/`, plain JavaScript without a build step
 
     python -m unittest discover tests     tests for names, playlists and guides
     python tests/fake_iptv.py             a pretend IPTV provider with test channels (needs ffmpeg)
+
+## License
+
+Copyright (C) 2026 moxas25
+
+MyTV is free software: you can use it, share it and change it under the terms of the [GNU Affero General Public License, version 3](LICENSE). If you share a changed version, or let other people use it over a network, you have to give them the source code of your version too. MyTV comes without any warranty.
 
 Includes hls.js (Apache 2.0), flag-icons (MIT) and the Archivo typeface (OFL); licences are in `web/vendor`.

@@ -35,7 +35,7 @@ const PATHS = {
   full: '<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
   small: '<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
   subs: '<rect x="3" y="5" width="18" height="14" rx="1.500"/><path d="M7 14.500h4M14 14.500h3M7 11h2"/>',
-  check: '<path d="m5 12.500 5 5 9-11"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="m5 12.500 5 5 9-11"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.500 2h-15z"/><path d="M10 21.500h4"/>', moon: '<path d="M19.500 14.500A8.500 8.500 0 0 1 9.500 4.500a8.500 8.500 0 1 0 10 10z"/>', mark: '<path d="M6 4h12v16.500l-6-4.500-6 4.500z"/>', stack: '<rect x="4" y="9" width="16" height="11" rx="1.500"/><path d="M6.500 6h11M9 3h6"/>', dots: '<path d="M5 12h.010M12 12h.010M19 12h.010" style="stroke-width:3.500"/>', minus: '<path d="M5 12h14"/>', plus: '<path d="M12 5v14M5 12h14"/>',
   edit: '<path d="M4 20l1-4.500L16 4.500 19.500 8 8.500 19z"/>', space: '<path d="M4 10v5h16v-5"/>', del: '<path d="M8 5h12v14H8l-6-7z"/><path d="m11 9.500 5 5M16 9.500l-5 5"/>', left: '<path d="m14.500 5-7 7 7 7"/>', right: '<path d="m9.500 5 7 7-7 7"/>', info: '<circle cx="12" cy="12" r="8.500"/><path d="M12 11v5M12 7.800h.010"/>',
   screen: '<rect x="2.500" y="4" width="14" height="10.500" rx="1.500"/><path d="M6 18.500h5.500"/><rect x="15" y="9" width="6.500" height="11" rx="1.300" style="fill: var(--pillbg, var(--night))"/>',
   caps: '<path d="M12 4 4.500 12H8.500v7h7v-7h4z"/>',

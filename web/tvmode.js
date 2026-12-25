@@ -72,10 +72,12 @@ export function tvHome(d) {
   }
   const added = [...d.movies, ...d.shows].sort((a, b) => b.added - a.added || b.id - a.id).slice(0, 24);
   row("Continue watching", d.continue, c => filmCard(c, true));
+  row("Your watchlist", d.watchlist, c => filmCard(c));
   row("New episodes", d.new, c => filmCard(c, true));
   row("New in your collection", added, c => filmCard(c));
   row("On now", d.channels, channelCard, true);
   row("Your favourites", d.favs, c => filmCard(c));
+  for (const s of d.collections || []) row(s.name, s.items, c => filmCard(c));
   if (d.movies.length && d.shows.length) { row("Films", d.movies, c => filmCard(c)); row("Shows", d.shows, c => filmCard(c)); }
   for (const g of d.genres) row(g.name, g.items, c => filmCard(c));
   row("Recorded", d.recordings, c => filmCard(c, true));

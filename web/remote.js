@@ -1,5 +1,6 @@
 // This screen, controlled from a phone: the button in the corner, the code, and carrying out what the phone presses.
 import { h, icon, toast, ui } from "./lib.js";
+import { awake } from "./idle.js";
 import { qr } from "./share.js";
 import { call, paired, pinForm } from "./pair.js";
 import { setPhoned, typing } from "./keys.js";
@@ -120,6 +121,7 @@ const PLACES = { home: "#/", search: "#/search", live: "#/live", library: "#/lib
 const isOpen = () => [...document.querySelectorAll("dialog[open]")].at(-1);
 
 function act(w) {
+  if (w.do !== "joined" && w.do !== "left" && awake()) return; // it only wakes up the screen
   if (w.do === "joined") { toast(`${w.name} is now a remote for this screen`); if (box) connected(box); return; }
   if (w.do === "left") { toast(`${w.name} is no longer a remote`); if (box?.querySelector(".rows")) phones.length ? connected(box) : box.close(); return; }
   setPhoned(true);

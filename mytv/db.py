@@ -9,6 +9,7 @@ from pathlib import Path
 DATA = Path(os.path.abspath(os.environ.get("MYTV_DATA") or Path(__file__).resolve().parent.parent / "data"))
 IMAGES = DATA / "images"
 SUBS = DATA / "subs"
+FOUND = DATA / "found-subs"  # downloaded by someone
 TRANSCODES = DATA / "transcodes"
 PLAYLISTS = DATA / "playlists"
 
@@ -95,6 +96,22 @@ CREATE TABLE IF NOT EXISTS show_prefs(             -- the languages that someone
 CREATE TABLE IF NOT EXISTS show_eps(               -- every episode that exists, according to TMDB
   show_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, season INTEGER NOT NULL, episode INTEGER NOT NULL,
   title TEXT, air TEXT, PRIMARY KEY(show_id, season, episode));
+CREATE TABLE IF NOT EXISTS watchlist(
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  added INTEGER NOT NULL, PRIMARY KEY(user_id, item_id));
+CREATE TABLE IF NOT EXISTS collections(            -- put together by someone, seen by everyone
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT NOT NULL DEFAULT 'added',
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS collection_items(
+  collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  added INTEGER NOT NULL, PRIMARY KEY(collection_id, item_id));
+CREATE TABLE IF NOT EXISTS reminders(
+  id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE, title TEXT NOT NULL, start INTEGER NOT NULL, stop INTEGER NOT NULL,
+  UNIQUE(user_id, channel_id, start));
+CREATE TABLE IF NOT EXISTS found_subs(             -- from OpenSubtitles
+  id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE, file_id INTEGER NOT NULL,
+  lang TEXT NOT NULL, file TEXT NOT NULL, added INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS shared(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL,   -- video | photo | audio
   path TEXT UNIQUE NOT NULL, size INTEGER, thumb TEXT NOT NULL DEFAULT '',

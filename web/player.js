@@ -2,6 +2,8 @@
 import { h, icon, api, toast, hms, clock, store, channelRow, star, flag, marks } from "./lib.js";
 import { recordNow } from "./record.js";
 import { remote } from "./keys.js";
+import { findDialog, lookDialog } from "./subs.js";
+import { show as rest } from "./idle.js";
 
 const root = document.getElementById("player");
 const Hls = window.Hls;
@@ -10,6 +12,8 @@ let P = null;                 // the player that is open, if any
 export const zap = { list: [] }; // channels last shown, for channel up and down
 let unseen = 0;               // episodes that started by themselves since someone last touched anything
 const ASK_AFTER = 3, GIVE_UP = 10 * 60e3;
+let sleep = null;             // the sleep timer: {until} in ms, or {after: true} for the end of this film or episode. It goes along to the next one.
+let shift = { id: 0, by: 0 }; // subtitles of this film that come too early or too late
 
 const caps = (() => {
   const M = window.ManagedMediaSource || window.MediaSource;
@@ -104,6 +108,8 @@ class Player {
     this.video.muted = store.get("muted", false);
     this.titleEl = h("div", { className: "wide clip" });
     this.subEl = h("div", { className: "small clip" });
+    this.sleepBtn = b("moon", "Sleep timer", () => this.toggleMenu(true), { hidden: true, className: "ib sleeping" });
+    this.sleepBtn.append(this.sleepText = h("span", { className: "num" }));
     this.playBtn = b("pause", "Pause", () => this.toggle());
     this.nextBtn = b("next", "Next episode", () => this.next(), { hidden: true });
     this.muteBtn = b(this.video.muted ? "mute" : "sound", "Sound on or off", () => this.mute(), { className: "ib wide-only" });
@@ -126,10 +132,10 @@ class Player {
           this.playBtn,
           this.live ? [b("up", "Previous channel", () => this.zap(-1)), b("down", "Next channel", () => this.zap(1))]
             : [ten("rew", "Back 10 seconds", -10), ten("fwd", "Forward 10 seconds", 10)],
-          this.nextBtn, this.muteBtn, this.vol, this.timeEl, this.liveBtn, h("span", { className: "gap" }),
+          this.nextBtn, this.muteBtn, this.vol, this.timeEl, this.liveBtn, h("span", { className: "gap" }), this.sleepBtn,
           this.live && (this.recBtn = b("rec", "Record", () => this.channel && recordNow(this.channel, () => this.paintRec()), { className: "ib recbtn" })),
           this.live && b("list", "Channels", () => this.toggleSide()),
-          b("subs", this.live ? "Quality" : "Subtitles, sound and quality", () => this.toggleMenu()), this.fullBtn)));
+          b("subs", this.live ? "Quality and sleep timer" : "Subtitles, sound, quality and sleep timer", () => this.toggleMenu()), this.fullBtn)));
     this.spin = h("div", { className: "spin" });
     this.over = h("div");
     root.replaceChildren(this.video, this.ui, this.spin, this.over);
@@ -291,13 +297,15 @@ class Player {
     this.video.querySelectorAll("track").forEach(t => t.remove());
     if (this.live || !(this.sub >= 0)) return;
     const s = this.item.subs[this.sub];
-    const t = h("track", { kind: "subtitles", label: s.label, src: `/api/items/${this.item.id}/subs/${this.sub}.vtt?offset=${this.offset}` });
+    const t = h("track", { kind: "subtitles", label: s.label, src: `/api/items/${this.item.id}/subs/${this.sub}.vtt?offset=${this.offset - this.shiftNow()}` });
     t.addEventListener("error", () => toast("These subtitles can't be read."));
     // Lift the text a little, so the controls don't cover it.
     t.addEventListener("load", () => { for (const c of t.track.cues || []) if (c.line === "auto") c.line = -3; });
     this.video.append(t);
     t.track.mode = "showing";
   }
+
+  shiftNow() { return shift.id === this.item.id ? shift.by : 0; }
 
   // ---- position
   duration() { return this.item?.duration || this.video.duration || 0; }
@@ -368,6 +376,7 @@ class Player {
     if (this.ticks % 20 === 0 && this.session) api(`stream/${this.session}/alive`, {}).catch(() => {});
     // Some browsers fail to decode without saying so.
     if (this.session && !this.started && v.readyState < 3 && Date.now() - this.attached > 15000) { this.attached = Date.now(); this.trouble(); }
+    this.minding();
     if (this.live) {
       if (this.ticks % 30 === 0) { this.paintProgramme(); marks.load().then(() => P === this && this.paintRec()); }
       const edge = this.hls?.liveSyncPosition;
@@ -388,9 +397,26 @@ class Player {
   }
   drop(name) { this[name]?.remove(); this[name] = null; }
 
+  /** The sleep timer: a word a minute before, and then everything stops. */
+  minding() {
+    const left = sleep?.until ? sleep.until - Date.now() : null;
+    this.sleepBtn.hidden = !sleep;
+    this.sleepText.textContent = left != null ? `${Math.max(1, Math.ceil(left / 60e3))} min` : "";
+    if (left != null && left <= 0) return this.goSleep();
+    if (left != null && left < 60e3 && !this.nap) this.nap = this.pop(h("div", { className: "skipbox" }, h("button", { className: "btn main", type: "button", onclick: () => { sleep = { until: Date.now() + 30 * 60e3 }; this.drop("nap"); toast("30 more minutes"); this.minding(); } }, icon("moon"), "Stops in a minute. 30 more?")));
+    if (left == null || left >= 60e3) this.drop("nap");
+  }
+  goSleep() {
+    sleep = null;
+    this.saveProgress();
+    this.video.pause();
+    this.leave();
+    rest(true);
+  }
+
   offerNext() {
     const d = this.duration(), left = d - this.now(), n = this.item?.next;
-    const show = this.started && !this.pending && n && !this.stay && left > 0 && left < Math.min(40, d * .15);
+    const show = this.started && !this.pending && n && !this.stay && !sleep?.after && left > 0 && left < Math.min(40, d * .15);
     if (!show) return this.drop("upnext");
     if (!this.upnext) {
       this.count = h("span", { className: "num" });
@@ -445,6 +471,7 @@ class Player {
     if (this.live) return;
     this.at = this.duration();
     this.saveProgress();
+    if (sleep?.after) return this.goSleep();
     if (!this.item.next || this.stay) return this.leave();
     if (this.asks()) return this.stillThere();
     unseen++;
@@ -486,14 +513,17 @@ class Player {
     return (list.find(a => a.lang === lang && a.title === name) || (lang && list.find(a => a.lang === lang)))?.index ?? null;
   }
 
-  toggleMenu() {
+  toggleMenu(toSleep) {
     if (this.menu) return this.closePanels();
     this.closePanels();
     const row = (on, label, fn) => h("button", { type: "button", "aria-pressed": String(on), onclick: () => { this.closePanels(); fn(); } }, icon("check"), label);
+    const link = (ic, label, fn) => h("button", { type: "button", className: "act", onclick: () => { this.closePanels(); fn(); } }, icon(ic), label);
     const parts = [];
     if (!this.live && this.item) {
       parts.push(h("h3", null, "Subtitles"), row(this.sub < 0, "Off", () => { this.sub = -1; this.keep("subs", ""); this.addSubs(); }),
-        this.item.subs.map((s, i) => row(this.sub === i, s.label, () => { this.sub = i; this.keep("subs", s.lang || s.label); this.addSubs(); })));
+        this.item.subs.map((s, i) => row(this.sub === i, s.label, () => { this.sub = i; this.keep("subs", s.lang || s.label); this.addSubs(); })),
+        link("search", "Find subtitles", () => findDialog(this.item, window.isAdmin, (subs, at) => { if (P !== this) return; this.item.subs = subs; this.sub = at; this.keep("subs", subs[at]?.lang || ""); this.addSubs(); }).catch(e => toast(e.message))),
+        link("edit", this.sub >= 0 ? "Size, color and timing" : "Size and color", () => lookDialog(this.sub >= 0 && { get: () => this.shiftNow(), set: by => { shift = { id: this.item.id, by }; this.addSubs(); } })));
       if (this.item.audio.length > 1) parts.push(h("h3", null, "Sound"), this.item.audio.map((a, i) => row(this.audio === a.index,
         [a.language || `Track ${i + 1}`, a.title, a.channels].filter(Boolean).join(", "), () => { this.audio = a.index; this.keep("audio", `${a.lang}|${a.title}`); this.load(this.now()); })));
     }
@@ -501,8 +531,12 @@ class Player {
     parts.push(h("h3", null, "Quality"), QUALITY.filter(([k]) => k === "original" || +k < height).map(([k, l]) => row(this.quality === k, l, () => {
       this.quality = k; store.set("quality", k); this.live ? this.loadChannel() : this.load(this.now());
     })));
+    const min = sleep?.min, nap = (label, next, on) => row(on, label, () => { sleep = next; this.minding(); toast(!next ? "Sleep timer off" : next.after ? `Stops after this ${this.item.kind === "episode" ? "episode" : "film"}` : `Stops at ${clock(next.until / 1000)}`); });
+    const first = h("h3", null, "Sleep timer");
+    parts.push(first, nap("Off", null, !sleep), [30, 60, 90].map(m => nap(`${m} minutes`, { until: Date.now() + m * 60e3, min: m }, min === m)), !this.live && this.item ? nap(`After this ${this.item.kind === "episode" ? "episode" : "film"}`, { after: true }, !!sleep?.after) : "");
     root.append(this.menu = h("div", { className: "menu" }, parts));
-    this.menu.querySelector("button")?.focus({ preventScroll: true });
+    if (toSleep) first.scrollIntoView({ block: "start" });
+    (toSleep ? first.nextElementSibling : this.menu.querySelector("button"))?.focus({ preventScroll: true });
   }
 
   async toggleSide() {
@@ -537,12 +571,12 @@ class Player {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]")) return;
     const onButton = document.activeElement?.closest?.("#player button, #player a, #player select");
     const hidden = root.classList.contains("idle");
-    const box = this.asking || this.upnext || this.skip;
+    const box = this.asking || this.nap || this.upnext || this.skip;
     if (box && !this.menu && !this.side && box.contains(document.activeElement)) {
       const all = [...box.querySelectorAll("button")], at = all.indexOf(document.activeElement), no = () => { e.preventDefault(); e.stopPropagation(); };
       if (e.key === "ArrowLeft" || e.key === "ArrowRight") { if (all.length > 1) { no(); return all[Math.max(0, Math.min(all.length - 1, at + (e.key === "ArrowRight" ? 1 : -1)))].focus(); } document.activeElement.blur(); }
       else if (e.key === "Enter" || e.key === " ") return e.stopPropagation(); // the button does its work
-      else if (e.key === "Escape" || e.key === "Backspace") { no(); if (box !== this.skip) return all.at(-1).click(); this.skipped = true; return this.drop("skip"); }
+      else if (e.key === "Escape" || e.key === "Backspace") { no(); if (box === this.nap) return box.remove(); if (box !== this.skip) return all.at(-1).click(); this.skipped = true; return this.drop("skip"); }
       else if (this.asking) return no();
       else document.activeElement.blur();
     } else if (this.asking && !["Escape", "Backspace"].includes(e.key)) { this.asking.querySelector("button").focus(); e.preventDefault(); return e.stopPropagation(); }

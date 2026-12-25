@@ -239,7 +239,8 @@ LANGS = {"en": "English", "eng": "English", "nl": "Dutch", "nld": "Dutch", "dut"
 
 
 def subtitles(item: dict) -> list[dict]:
-    """Text subtitles: files next to the video first, then tracks inside it."""
+    """Text subtitles: files next to the video first, then tracks inside it, then downloaded ones."""
+    from . import opensubs
     p = Path(item["path"])
     out = []
     try:
@@ -264,6 +265,11 @@ def subtitles(item: dict) -> list[dict]:
             if s["title"] and s["title"].lower() != label.lower():
                 label += f", {s['title']}"
             out.append({"label": label, "lang": LANGS.get(s["lang"], s["lang"]), "stream": s["index"]})
+    for s in db.all("SELECT id,lang,file FROM found_subs WHERE item_id=? ORDER BY id", item["id"]):  # last, so the others keep their number
+        if (db.FOUND / s["file"]).is_file():
+            lang = LANGS.get(s["lang"].split("-")[0]) or opensubs.LANGS.get(s["lang"], s["lang"])
+            n = 1 + sum(o.get("found") is not None and o["lang"] == lang for o in out)
+            out.append({"label": f"{lang}, downloaded{f' ({n})' if n > 1 else ''}", "lang": lang, "file": str(db.FOUND / s["file"]), "found": s["id"]})
     return out
 
 

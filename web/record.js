@@ -1,5 +1,6 @@
 // Recording: the questions, and the page with everything that was and will be recorded.
 import { h, icon, api, toast, clock, length, marks, ui } from "./lib.js";
+import { allReminders, remindersList } from "./remind.js";
 import { moveDialog, moveNote } from "./move.js";
 
 const day = t => {
@@ -74,7 +75,7 @@ async function recordAt(done) {
 
 /** The Recordings page. */
 export async function recordingsPage({ tabs, poll, me }) {
-  const all = async () => { const [d, series] = await Promise.all([api("recordings"), api("series")]); return { ...d, series }; };
+  const all = async () => { const [d, series] = await Promise.all([api("recordings"), api("series")]); return { ...d, series, reminders: allReminders() }; };
   const box = h("div"), note = h("p", { className: "small quiet" });
   let last = "";
   function paint(d) {
@@ -98,6 +99,7 @@ export async function recordingsPage({ tabs, poll, me }) {
         r.mine && h("button", { className: "tool", type: "button", title: "Delete", "aria-label": `Delete ${r.title}`, onclick: () => ui.confirmBox(`Delete ${r.title}?`, "The recording is deleted from the computer.", "Delete", async () => { await api(`recordings/${r.id}`, undefined, "DELETE"); refresh(); }) }, icon("x"))));
     const good = d.done.filter(r => r.status === "done" && r.item_id), bad = d.done.filter(r => r.status === "failed");
     box.replaceChildren(...[
+      remindersList(refresh),
       d.busy.length && h("section", null, h("div", { className: "sec" }, h("h2", null, "Recording now")), h("div", { className: "rows" }, d.busy.map(line))),
       d.planned.length && h("section", null, h("div", { className: "sec" }, h("h2", null, "Coming up")), h("div", { className: "rows" }, d.planned.map(line))),
       d.series.length && h("section", null, h("div", { className: "sec" }, h("h2", null, "Every episode")), h("div", { className: "rows" }, d.series.map(s => h("div", { className: "row" }, icon("shows"),
@@ -105,7 +107,7 @@ export async function recordingsPage({ tabs, poll, me }) {
         s.mine && h("button", { className: "btn square", type: "button", title: "Stop recording this show", "aria-label": `Stop recording ${s.title}`, onclick: () => ui.confirmBox(`Stop recording ${s.title}?`, "New episodes are not recorded any more. What you already have stays.", "Stop recording", async () => { await stopShow(s); refresh(); }) }, icon("x")))))),
       good.length && h("section", null, h("div", { className: "sec" }, h("h2", null, "Recorded")), h("div", { className: "wall stills" }, good.map(tile))),
       bad.length && h("section", null, h("div", { className: "sec" }, h("h2", null, "Did not work")), h("div", { className: "rows" }, bad.map(r => h("div", { className: "row" }, icon("x"), h("div", null, h("b", null, r.title), h("div", { className: "small quiet num" }, when(r)), h("div", { className: "small warn" }, r.error)), r.mine && del(r, "Delete"))))),
-      !d.busy.length && !d.planned.length && !d.done.length && !d.series.length && h("div", { className: "empty" }, h("h2", null, "No recordings yet"), h("p", null, "Choose a programme in the guide and press Record, or press the red dot while you watch a channel."), h("a", { className: "btn main", href: "#/guide" }, "Open the guide")),
+      !d.busy.length && !d.planned.length && !d.done.length && !d.series.length && !d.reminders.length && h("div", { className: "empty" }, h("h2", null, "No recordings yet"), h("p", null, "Choose a programme in the guide and press Record, or press the red dot while you watch a channel."), h("a", { className: "btn main", href: "#/guide" }, "Open the guide")),
     ].filter(Boolean));
   }
   const refresh = async () => { const d = await all().catch(() => null); if (d) paint(d); };

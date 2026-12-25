@@ -502,7 +502,53 @@ dialog.editing { width: min(640px, calc(100vw - 24px)); }
 .working .artpic { opacity: .4; }
 .titleedit { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
 .titleedit h3 { margin: 0 0 12px; font-size: 16px; }
+.panel .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .titleedit .two { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 12px; }
+
+/* ---- watchlist, collections ---- */
+.btn svg.on { fill: var(--lamp); stroke: var(--lamp); }
+.mosaic { position: absolute; inset: 0; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: 2px; place-items: center; color: var(--haze); background: var(--dusk); }
+.mosaic.one { grid-template: 1fr / 1fr; }
+.mosaic img { width: 100%; height: 100%; object-fit: cover; min-height: 0; }
+.mosaic svg { width: 44px; height: 44px; }
+dialog.choosing, dialog.finding { width: min(620px, calc(100vw - 24px)); }
+.choose, .found { max-height: min(46vh, 420px); overflow: auto; margin-top: 14px; }
+.choose .check { font-weight: 600; cursor: pointer; }
+.choose + .acts .small { margin-right: auto; }
+
+/* ---- subtitles ---- */
+.found > button.row { width: 100%; border: 0; color: inherit; text-align: left; font: inherit; }
+.found > button.row:hover { background: var(--dusk-2); }
+.found > button.row > div { min-width: 0; }
+.found b { display: block; }
+dialog.finding .found + p { margin-top: 12px; }
+.sublook { display: grid; gap: 18px; }
+.subsample { display: grid; place-items: center; min-height: 110px; border-radius: 4px; background: linear-gradient(160deg, #4f7ea8, #d8b98a 60%, #59452f); text-align: center; }
+.subsample span { padding: 1px 7px; font-weight: 400; }
+.lookrow { display: grid; gap: 8px; }
+.lookrow .dotrow { margin: 0; }
+.lookrow .more[aria-pressed=true] { box-shadow: 0 0 0 3px var(--lamp); }
+.dotlet { width: 18px; height: 18px; border-radius: 50%; border: 1px solid var(--line); }
+.timing { display: flex; align-items: center; gap: 14px; }
+.timing span { min-width: 58px; text-align: center; font-weight: 640; }
+
+/* ---- reminders, screensaver ---- */
+.guide .prog.bell { box-shadow: inset 3px 0 0 var(--lamp); }
+dialog.reminder { margin: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) auto auto; width: min(420px, calc(100vw - 40px)); }
+dialog.reminder::backdrop { background: transparent; }
+dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: #000; color: #fff; overflow: hidden; cursor: none; }
+.spic { position: absolute; inset: 0; opacity: 0; transition: opacity 2s; }
+.spic.on { opacity: 1; }
+.spic img { width: 100%; height: 100%; object-fit: cover; }
+.spic img.in { animation: near 18s linear both; }
+.spic img.out { animation: near 18s linear reverse both; }
+@keyframes near { from { transform: scale(1); } to { transform: scale(1.09); } }
+.saver::after { content: ""; position: absolute; inset: 0; background: linear-gradient(transparent 45%, rgba(0, 0, 0, .7)); pointer-events: none; }
+.swords { position: absolute; z-index: 1; max-width: 42vw; text-shadow: 0 1px 12px rgba(0, 0, 0, .7); }
+.stime { font-size: clamp(34px, 5vw, 76px); font-weight: 700; font-stretch: 112%; line-height: 1; }
+.sname { margin-top: 10px; font-size: clamp(16px, 1.7vw, 26px); opacity: .85; }
+.saver.dark .swords { opacity: .22; }
+.saver.dark .stime { font-size: clamp(26px, 3vw, 44px); }
 
 /* ---- a phone as remote ---- */
 .phonebtn { flex: none; width: 34px; height: 34px; display: grid; place-items: center; padding: 0; border: 1px solid var(--line); border-radius: 17px; background: color-mix(in srgb, var(--dusk) 88%, transparent); color: var(--lamp); }
@@ -573,7 +619,6 @@ dialog.editing { width: min(640px, calc(100vw - 24px)); }
 /* ---- player ---- */
 #player { position: fixed; inset: 0; background: #000; z-index: 20; overflow: hidden; user-select: none; -webkit-user-select: none; }
 #player video { width: 100%; height: 100%; object-fit: contain; display: block; }
-#player video::cue { background: rgba(0, 0, 0, .6); color: #fff; font-family: Archivo, sans-serif; }
 #player .ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; opacity: 1; transition: opacity .2s; background: linear-gradient(rgba(0, 0, 0, .68), transparent 22%, transparent 66%, rgba(0, 0, 0, .82)); }
 #player.idle .ui { opacity: 0; pointer-events: none; }
 #player.idle { cursor: none; }
@@ -606,7 +651,9 @@ dialog.editing { width: min(640px, calc(100vw - 24px)); }
 #player .menu button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 42px; padding: 6px 10px; border: 0; border-radius: 4px; background: none; text-align: left; }
 #player .menu button:hover { background: var(--dusk); }
 #player .menu button svg { width: 18px; height: 18px; visibility: hidden; color: var(--lamp); stroke-width: 3; }
-#player .menu button[aria-pressed=true] svg { visibility: visible; }
+#player .menu button[aria-pressed=true] svg, #player .menu .act svg { visibility: visible; }
+#player .menu .act svg { stroke-width: 2; color: var(--haze); }
+#player .sleeping { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; padding: 0 10px; font-size: 14px; font-weight: 640; }
 #player .side { position: absolute; inset: 0 0 0 auto; width: min(400px, 100vw); background: var(--night); overflow: auto; padding: 14px; z-index: 3; }
 #player .side .listing { grid-template-columns: 1fr; }
 #player .side .sec { align-items: center; }
@@ -687,6 +734,8 @@ dialog.editing { width: min(640px, calc(100vw - 24px)); }
   .tabs { max-width: 100%; }
   .tabs a { padding: 9px 6px; font-size: 14px; flex: 1 0 auto; text-align: center; }
   .head.full .tabs { width: 100%; overflow-x: auto; scrollbar-width: none; }
+  #player .sleeping { padding: 0; width: 44px; } #player .sleeping span { display: none; }
+  .head.full .tabs button { flex: 1 0 auto; padding: 9px 8px; font-size: 14px; }
   .row.send { flex-wrap: nowrap; }
   .row > div { flex-basis: 60%; }
   dialog { padding: 18px; }

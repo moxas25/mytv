@@ -1,5 +1,9 @@
 // Pages and navigation.
 import { h, icon, api, toast, clock, length, store, logo, star, channelRow, endless, flag, marks, ui, picOf } from "./lib.js";
+import { saverFor, wait as saverWait, WAITS } from "./idle.js";
+import { addTo, collectionCard, collectionPage, newCollection } from "./lists.js";
+import { findDialog, lookDialog, subsPanel } from "./subs.js";
+import { forget, loadReminders, remind, reminderOf, reminding } from "./remind.js";
 import { recordProgramme, recordShow, stopShow, cancelRecording, recordingsPage } from "./record.js";
 import { editTitle } from "./edit.js";
 import { ago, historyPage } from "./history.js";
@@ -37,6 +41,7 @@ document.addEventListener("scroll", () => document.documentElement.classList.tog
 const showAddress = () => { remoteBtn.tabIndex = remote() ? -1 : 0; return drawAddress(me || tv); }; // with arrow keys, it is in the menu under your name
 setInterval(() => document.hidden || showAddress(), 30000); // it changes with another wifi network
 
+saverFor(() => !!me);
 let tv = false, box = false; // is this the TV box's own screen, and may this screen control the box
 
 // ---- routes
@@ -66,10 +71,10 @@ async function route() {
   closePlayer();
   const mine = ++page;
   stopPolling();
-  const pages = { "": home, library, movies: () => library("movie"), shows: () => library("show"), item: () => title(id), live, guide, folders, categories, recordings, history: () => historyPage(art), share, search: () => search(q.get("q") || "", q.get("in") || ""), settings };
+  const pages = { "": home, library, movies: () => library("movie"), shows: () => library("show"), item: () => title(id), collection: () => collectionPage(id, { card, again: route }), live, guide, folders, categories, recordings, history: () => historyPage(art), share, search: () => search(q.get("q") || "", q.get("in") || ""), settings };
   for (const a of nav.querySelectorAll("a.to")) {
     const to = a.getAttribute("href").slice(2);
-    a.toggleAttribute("aria-current", to === name || (to === "library" && ["movies", "shows", "item"].includes(name)) || (to === "live" && ["guide", "folders", "categories", "recordings"].includes(name)));
+    a.toggleAttribute("aria-current", to === name || (to === "library" && ["movies", "shows", "item", "collection"].includes(name)) || (to === "live" && ["guide", "folders", "categories", "recordings"].includes(name)));
   }
   let out;
   applyLayout();
@@ -119,6 +124,7 @@ async function start() {
     screen = r.screen || screen; avatars = r.avatars || [];
   }
   me = r.user || null;
+  window.isAdmin = !!me?.is_admin;
   if (me) {
     applyTheme(me.theme);
     paintMe();
@@ -134,6 +140,7 @@ async function start() {
   nav.hidden = !me;
   showAddress();
   remoteBtn.hidden = !me && !tv;
+  reminding(!!me);
   resumeRemote();
   if (me) return route();
   closePlayer();
@@ -265,8 +272,9 @@ async function home() {
   const top = d.banner.length ? banner(d.banner, phoneGear()) : h("div", { className: "head" }, h("h1", null, `Hi ${me.name}`), phoneGear());
   const added = [...d.movies, ...d.shows].sort((a, b) => b.added - a.added || b.id - a.id).slice(0, 24);
   return h("div", { "data-title": "Home" }, top,
-    shelf("Continue watching", d.continue, { still: true, resume: true }, "#/history", "History"), shelf("New episodes", d.new || [], { still: true, resume: true }), live, shelf("New in your collection", added, {}, "#/library"),
+    shelf("Continue watching", d.continue, { still: true, resume: true }, "#/history", "History"), shelf("Your watchlist", d.watchlist || [], {}, "#/library?show=watchlist"), shelf("New episodes", d.new || [], { still: true, resume: true }), live, shelf("New in your collection", added, {}, "#/library"),
     shelf("Recorded", d.recordings, { still: true, resume: true }, "#/recordings"), shelf("Your favourites", d.favs),
+    d.collections?.some(c => c.count) && h("section", null, shelfRow("Collections", h("div", { className: "shelf" }, d.collections.filter(c => c.count).map(collectionCard)), h("a", { href: "#/library?show=collections" }, "See all"))),
     d.movies.length > 0 && d.shows.length > 0 && [shelf("Films", d.movies, {}, "#/movies"), shelf("Shows", d.shows, {}, "#/shows")],
     d.genres.map(g => shelf(g.name, g.items, {}, `#/library?genre=${encodeURIComponent(g.name)}`)),
     !live && !d.continue.length && !d.movies.length && !d.shows.length && !d.recordings.length && h("p", { className: "quiet" }, "Still reading your folders and playlists. Titles appear here as they are found."));
@@ -276,26 +284,30 @@ async function home() {
 
 /** Films and shows together, with a filter. */
 async function library(only) {
-  const KINDS = [["all", "All"], ["movie", "Films"], ["show", "Shows"]];
-  let kind = only || store.get("kind", "all"), genre = new URLSearchParams(location.hash.split("?")[1] || "").get("genre") || "";
+  const KINDS = [["all", "All"], ["movie", "Films"], ["show", "Shows"], ["watchlist", "Watchlist"], ["collections", "Collections"]];
+  const asked = new URLSearchParams(location.hash.split("?")[1] || "");
+  let kind = only || asked.get("show") || store.get("kind", "all"), genre = asked.get("genre") || "";
   if (genre) kind = "all";
-  const sort = store.get("sort", "added"), all = await api(`browse/all?sort=${sort}`);
+  const sort = store.get("sort", "added"), [all, mine, sets] = await Promise.all([api(`browse/all?sort=${sort}`), api("watchlist"), api("collections")]);
   if (!all.length) return h("div", { className: "empty" }, h("h1", null, "Films & shows"), h("p", null, "Add a folder with films or shows and they show up here."),
     me.is_admin && h("button", { className: "btn main", type: "button", onclick: () => addLibrary() }, icon("folder"), "Add a folder"));
   const grid = h("div", { className: "wall" }), none = h("p", { className: "quiet" });
-  const tabs = h("div", { className: "tabs" }, KINDS.map(([v, l]) => h("button", { type: "button", "data-v": v, onclick: () => { kind = v; store.set("kind", v); paint(); } }, l)));
+  const tabs = h("div", { className: "tabs" }, KINDS.map(([v, l]) => h("button", { type: "button", "data-v": v, onclick: () => { kind = v; store.set("kind", v); history.replaceState(null, "", "#/library"); paint(); } }, l)));
+  const add = h("button", { type: "button", className: "btn", onclick: () => newCollection(null, id => { location.hash = `#/collection/${id}`; }) }, icon("plus"), "New collection");
   const order = h("select", { "aria-label": "Sort by", onchange: () => { store.set("sort", order.value); route().then(() => main.querySelector("[aria-label='Sort by']")?.focus()); } },
     [["added", "Newest first"], ["title", "By title"], ["year", "By year"], ["rating", "By rating"]].map(([v, l]) => h("option", { value: v, selected: v === sort }, l)));
   const genres = [...new Set(all.flatMap(c => c.genres))].sort();
   const pickGenre = h("select", { "aria-label": "Genre", hidden: !genres.length, onchange: () => { genre = pickGenre.value; paint(); } }, h("option", { value: "" }, "All genres"), genres.map(g => h("option", { value: g, selected: g === genre }, g)));
   function paint() {
-    const list = all.filter(c => (kind === "all" || c.kind === kind) && (!genre || c.genres.includes(genre)));
+    const lists = ["watchlist", "collections"].includes(kind);
+    const list = kind === "collections" ? sets : kind === "watchlist" ? mine : all.filter(c => (kind === "all" || c.kind === kind) && (!genre || c.genres.includes(genre)));
+    order.hidden = lists; pickGenre.hidden = lists || !genres.length; add.hidden = kind !== "collections";
     tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === kind)));
-    grid.replaceChildren(...list.map(c => card(c)));
-    none.textContent = list.length ? "" : genre ? "Nothing with this genre." : kind === "movie" ? "No films yet." : "No shows yet.";
+    grid.replaceChildren(...list.map(c => kind === "collections" ? collectionCard(c) : card(c)));
+    none.textContent = list.length ? "" : kind === "watchlist" ? "Your watchlist is empty. Open a film or show and choose Watchlist to keep it here." : kind === "collections" ? "No collections yet. Put films and shows together that belong together, for everyone to see." : genre ? "Nothing with this genre." : kind === "movie" ? "No films yet." : "No shows yet.";
   }
   paint();
-  return h("div", null, h("div", { className: "head full" }, h("h1", null, "Films & shows"), tabs, pickGenre, order), grid, none);
+  return h("div", null, h("div", { className: "head full" }, h("h1", null, "Films & shows"), tabs, pickGenre, order, add), grid, none);
 }
 
 async function title(id) {
@@ -312,6 +324,15 @@ async function title(id) {
     await api(`items/${d.id}/fav`, { on: d.fav }).catch(e => toast(e.message));
     fav.firstChild.replaceWith(icon("star", d.fav ? "on" : "")); fav.setAttribute("aria-pressed", String(d.fav));
   } }, icon("star", d.fav ? "on" : ""), "Favourite");
+  const own = ["movie", "show"].includes(d.kind), listed = own && h("button", { className: "btn", type: "button", "aria-pressed": String(!!d.listed), onclick: async () => {
+    try { await api(`items/${d.id}/list`, { on: !d.listed }); } catch (e) { return toast(e.message); }
+    d.listed = !d.listed;
+    listed.firstChild.replaceWith(icon("mark", d.listed ? "on" : "")); listed.setAttribute("aria-pressed", String(d.listed));
+  } }, icon("mark", d.listed ? "on" : ""), "Watchlist");
+  const more = [own && ["stack", "Add to a collection", () => addTo(d).catch(e => toast(e.message))],
+    ["movie", "episode"].includes(d.kind) && ["subs", "Find subtitles", () => findDialog(d, me.is_admin, () => {}).catch(e => toast(e.message))],
+    d.continuing && ["x", "Remove from Continue watching", async () => { try { await api(`items/${d.id}/hide`, {}); } catch (e) { return toast(e.message); } d.continuing = 0; toast("Removed. It comes back when you watch it again."); route(); }]].filter(Boolean);
+  const moreBtn = more.length > 0 && h("button", { className: "btn", type: "button", onclick: () => { const x = dialog(d.title, h("div", { className: "powers" }, more.map(([ic, l, fn]) => h("button", { className: "btn", type: "button", onclick: () => { x.close(); fn(); } }, icon(ic), l)))); } }, icon("dots"), "More");
   const facts = [ep && `Season ${d.season}, episode ${d.episode}`, d.year, !show && length(d.duration), d.rating && `${d.rating.toFixed(1)} on TMDB`, ...(d.genres || []).slice(0, 3),
     show && `${d.episodes} episode${d.episodes === 1 ? "" : "s"}`, d.video && `${d.video.height}p${d.video.hdr ? " HDR" : ""}`].filter(Boolean);
   const top = h("div", { className: "top" + (ep ? " flat" : "") }, !ep && art({ ...d, position: 0, watched: 0, left: 0 }),
@@ -319,9 +340,8 @@ async function title(id) {
     h("div", { className: "more" }, d.overview && h("p", { className: "about" }, d.overview),
       h("div", { className: "acts" },
         target && h("a", { className: "btn main", "data-first": "", href: `#/watch/${target.id}` }, icon("play"), show ? `${resume ? "Resume" : "Play"} S${target.season} E${target.episode}` : resume ? "Resume" : "Play"),
-        resume && h("a", { className: "btn", href: `#/watch/${target.id}?t=0` }, "Play from the start"), fav, seenBtn,
-        d.continuing && h("button", { className: "btn", type: "button", onclick: async e => { const b = e.currentTarget; try { await api(`items/${d.id}/hide`, {}); } catch (x) { return toast(x.message); } b.previousElementSibling.focus(); b.remove(); toast("Removed. It comes back when you watch it again."); } }, icon("x"), "Remove from Continue watching"),
-        me.is_admin && !ep && !["shared", "recording"].includes(d.kind) && h("button", { className: "btn", type: "button", onclick: () => editTitle(d, route) }, icon("pen"), "Edit"))));
+        resume && h("a", { className: "btn", href: `#/watch/${target.id}?t=0` }, "Play from the start"), listed, fav, seenBtn,
+        me.is_admin && !ep && !["shared", "recording"].includes(d.kind) && h("button", { className: "btn", type: "button", onclick: () => editTitle(d, route) }, icon("pen"), "Edit"), moreBtn)));
   const out = h("div", { className: "title-page" }, h("div", { className: "behind" }, h("img", { src: back, alt: "", onerror: e => e.target.remove() })), top);
   if (show && d.coming) top.querySelector(".facts").after(h("p", { className: "airs" }, `Season ${d.coming.season}, episode ${d.coming.episode} comes out on ${airs(d.coming.air)}`));
   if (show) out.append(episodes(d));
@@ -448,8 +468,8 @@ async function guide() {
           const a = Math.max(p.start, start), b = Math.min(p.stop, start + HOURS * 3600);
           if (b - a < 60) continue;
           const rec = marks.of(c.id, p);
-          row.append(h("button", { type: "button", title: p.title, "data-at": `${c.id}/${p.start}`, className: "prog" + (rec ? " rec" : "") + (p.start <= now && p.stop > now ? " now" : p.stop <= now ? " past" : ""),
-            style: { left: col + x(a) + 1 + "px", width: (b - a) / 60 * ppm - 2 + "px" }, onclick: () => programme(c, p, () => grid.querySelectorAll(`[data-at="${c.id}/${p.start}"]`).forEach(e => e.classList.toggle("rec", !!marks.of(c.id, p)))) }, h("b", { className: "clip" }, p.title), h("span", { className: "quiet num clip" }, clock(p.start))));
+          row.append(h("button", { type: "button", title: p.title, "data-at": `${c.id}/${p.start}`, className: "prog" + (rec ? " rec" : "") + (reminderOf(c.id, p.start) ? " bell" : "") + (p.start <= now && p.stop > now ? " now" : p.stop <= now ? " past" : ""),
+            style: { left: col + x(a) + 1 + "px", width: (b - a) / 60 * ppm - 2 + "px" }, onclick: () => programme(c, p, () => grid.querySelectorAll(`[data-at="${c.id}/${p.start}"]`).forEach(e => { e.classList.toggle("rec", !!marks.of(c.id, p)); e.classList.toggle("bell", !!reminderOf(c.id, p.start)); })) }, h("b", { className: "clip" }, p.title), h("span", { className: "quiet num clip" }, clock(p.start))));
         }
         if (!c.programmes.length) row.append(h("button", { type: "button", className: "prog none", style: { left: col + 1 + "px", width: width - 2 + "px" }, onclick: () => (location.hash = `#/channel/${c.id}`) }, "No guide for this channel"));
         rows.append(row);
@@ -474,13 +494,14 @@ async function guide() {
 }
 
 function programme(c, p, changed = () => {}) {
-  const now = Date.now() / 1000, rec = marks.of(c.id, p);
+  const now = Date.now() / 1000, rec = marks.of(c.id, p), bell = reminderOf(c.id, p.start);
   const all = marks.show(c.id, p.title);
   const act = fn => async e => { e.currentTarget.disabled = true; try { await fn(); } catch (x) { toast(x.message); } d.close(); changed(); };
   const d = dialog(p.title,
     h("p", { className: "quiet num" }, `${new Date(p.start * 1000).toLocaleDateString([], { weekday: "long" })} ${clock(p.start)} to ${clock(p.stop)} on ${c.name}`),
     (p.subtitle || p.ep) && h("p", { style: { "margin-top": "10px", "font-weight": 620 } }, [p.ep, p.subtitle].filter(Boolean).join(", ")), p.descr && h("p", { style: { "margin-top": "10px" } }, p.descr),
     h("div", { className: "acts", style: { "margin-top": "20px" } }, h("button", { className: "btn", type: "button", onclick: () => d.close() }, "Close"),
+      p.start > now + 60 && h("button", { className: "btn", type: "button", onclick: act(() => bell ? forget(bell) : remind(c, p)) }, icon(bell ? "x" : "bell"), bell ? "Remove reminder" : "Remind me"),
       p.stop > now && (rec ? h("button", { className: "btn", type: "button", onclick: rec.status === "busy" ? () => { d.close(); location.hash = "#/recordings"; } : act(() => cancelRecording(rec.id)) }, icon(rec.status === "busy" ? "rec" : "x"), rec.status === "busy" ? "Being recorded" : "Cancel recording")
         : h("button", { className: "btn" + (p.start > now ? " main" : ""), type: "button", onclick: act(() => recordProgramme(c, p)) }, icon("rec"), "Record")),
       all ? all.mine && h("button", { className: "btn", type: "button", onclick: act(() => stopShow(all)) }, icon("x"), "Stop recording this show")
@@ -552,7 +573,7 @@ async function settings() {
       h("button", { className: "btn", type: "button", onclick: switchPerson }, "Switch person"),
       h("button", { className: "btn", type: "button", onclick: changePassword }, "Change password"),
       h("button", { className: "btn", type: "button", onclick: signOut }, "Sign out")));
-  if (!me.is_admin) return h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), themePanel(me), account(), box && boxSettings(dialog, form));
+  if (!me.is_admin) return h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), themePanel(me), account(), box && boxSettings(dialog, form), source());
   const [s, users] = await Promise.all([api("settings"), api("users")]);
   const del = (label, fn) => h("button", { className: "btn square", type: "button", "aria-label": label, title: label, onclick: fn }, icon("x"));
 
@@ -611,12 +632,15 @@ async function settings() {
     if (was && !st.scan.scanning) { was = false; if (!document.querySelector("dialog")) route(); }
     was = st.scan.scanning;
   }
-  const out = h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), themePanel(me), account(), box && boxSettings(dialog, form), addressPanel(showAddress), src, libs, disks.panel, info, people,
-    h("p", { className: "small quiet" }, `MyTV ${s.version}. Videos that need converting use the ${s.encoder}.`),
+  const out = h("div", null, h("div", { className: "head" }, h("h1", null, "Settings")), screenPanel(), themePanel(me), account(), box && boxSettings(dialog, form), addressPanel(showAddress), src, libs, disks.panel, info, subsPanel(s, route), people,
+    h("p", { className: "small quiet" }, `MyTV ${s.version}. Videos that need converting use the ${s.encoder}.`), source(),
     !tv && h("p", { className: "small quiet" }, "Do you like MyTV? ", h("a", { className: "link", href: "https://github.com/sponsors/moxas25", target: "_blank", rel: "noopener" }, "Support it on GitHub")));
   out.addEventListener("shown", () => { tick(); poll = setInterval(tick, 2000); });
   return out;
 }
+
+/** The license asks to show everyone who uses it where the code is. */
+const source = () => h("p", { className: "small quiet" }, "MyTV is free software, under the AGPL. ", tv ? "The source code is on github.com/moxas25/mytv." : h("a", { className: "link", href: "https://github.com/moxas25/mytv", target: "_blank", rel: "noopener" }, "Source code"));
 
 /** Settings that belong to the screen you are looking at, not to a person. */
 function screenPanel() {
@@ -626,12 +650,15 @@ function screenPanel() {
   const flip = (title, text, on, fn) => h("div", { className: "row" }, h("label", { className: "check" }, h("input", { type: "checkbox", checked: on, onchange: e => fn(e.target.checked) }), h("span", null, title, h("span", { className: "small", style: { display: "block" } }, text))));
   const build = () => {
     const who = h("select", { "aria-label": "Starts with", style: { width: "auto" }, onchange: () => save({ start: +who.value }) }, (screen.people?.length ? screen.people : [me]).map(p => h("option", { value: p.id, selected: p.id === (screen.start ?? me.id) }, p.name)));
+    const pickWait = h("select", { "aria-label": "Screensaver", style: { width: "auto" }, onchange: () => store.set("saver", +pickWait.value) }, WAITS.map(([v, l]) => h("option", { value: v, selected: v === saverWait() }, v ? `After ${l}` : l)));
     return h("div", { className: "rows" },
       h("div", { className: "wide-only" }, row("Layout", "TV mode has icons on the left and is made for a remote", choice(layout(), [["top", "Menu on top"], ["tv", "TV mode"]], async v => { store.set("layout", v); applyLayout(); document.documentElement.classList.toggle("remote", remote()); await route(); main.querySelector(".wide-only [aria-pressed=true]")?.focus(); }))),
       row("When it turns on", "Live TV opens on the channel you watched last", choice(store.get("start", "home"), [["home", "Home"], ["live", "Live TV"]], v => store.set("start", v))),
       flip("Ask who is watching when it turns on", "Everyone picks their own name. When this is off, it starts with one person.", !!screen.ask, v => save({ ask: v })),
       !screen.ask && row("Starts with", screen.people?.length > 1 ? "" : "Others can be chosen here after they signed in on this screen once", who),
       screen.ask && flip("Let me in without my password", `On this screen, anyone can then choose ${me.name}.`, !!screen.open, v => save({ open: v })),
+      row("Screensaver", "Pictures from your own films and shows, when nobody touches anything", pickWait),
+      row("Subtitles", "Their size, color and background", h("button", { type: "button", className: "btn", onclick: () => lookDialog() }, icon("subs"), "Change")),
       flip("Skip the intro by itself", "MyTV finds the opening by comparing the sound of the episodes in a season. When this is off, you get a button.", store.get("autoskip", false), v => store.set("autoskip", v)),
       flip("Ask if you are still watching", "After 4 episodes in a row without anyone touching the remote, mouse or screen.", store.get("still", true), v => store.set("still", v)),
       flip("Use this screen with a remote", "Shows a keyboard on the screen when you have to type.", remote(), v => setRemote(v)));
