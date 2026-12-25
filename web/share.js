@@ -15,7 +15,7 @@ export function qr(text) {
   let d = "";
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
   const t = document.createElement("template");
-  t.innerHTML = `<svg class="qr" viewBox="-3 -3 ${n + 6} ${n + 6}" role="img" aria-label="QR code with the address"><path fill="#fff" d="M-3-3h${n + 6}v${n + 6}h-${n + 6}z"/><path fill="#1b2447" shape-rendering="crispEdges" d="${d}"/></svg>`;
+  t.innerHTML = `<svg class="qr" viewBox="-3 -3 ${n + 6} ${n + 6}" role="img" aria-label="QR code with the address"><path fill="#fff" d="M-3-3h${n + 6}v${n + 6}h-${n + 6}z"/><path fill="#000000" shape-rendering="crispEdges" d="${d}"/></svg>`;
   return t.content.firstChild;
 }
 

@@ -722,7 +722,7 @@ const FOCUS = "a[href], button:not(:disabled):not([tabindex='-1']), input:not([t
 document.addEventListener("keydown", e => {
   const d = DIR[e.key], from = document.activeElement, dialogs = document.querySelectorAll("dialog[open]");
   if (e.key === "Escape" && remote() && !dialogs.length && !["", "#/", "#"].includes(location.hash)) { e.preventDefault(); return window.cameFromApp() ? history.back() : void (location.hash = "#/"); }
-  if (!d || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || from.matches?.("input[type=range]")) return;
+  if (!d || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || (from.matches?.("input[type=range]") && (d[0] || !from.closest(".mixer")))) return;
   if (!remote() || editing(from)) { // with a real keyboard, these keys also work inside the fields
     if (from.matches?.("select") || (from.matches?.("input") && (d[0] || ["checkbox", "date", "time", "number"].includes(from.type)))) return;
   }

@@ -171,7 +171,7 @@ Settings, **This screen**. These choices belong to the TV, computer or phone you
 - **When it turns on**: start on Home, or on **Live TV** with the channel you watched last. **Back** then shows the channel list.
 - **Ask who is watching when it turns on**: everyone picks their own name first. Someone who has not used this screen before enters their password once. When this is off, MyTV starts with the person under **Starts with**.
 
-Settings, **Colors**: choose one of the ready-made looks, or your own background and accent. Colors and your picture belong to you, so you see them on every screen where you sign in.
+Settings, **Colors**: black with blue is the default. Choose another ready-made look, or **Custom** to mix any background and accent. That works with a remote too. Colors and your picture belong to you, so you see them on every screen where you sign in.
 
 Anyone at a screen can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
 
