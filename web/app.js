@@ -5,7 +5,7 @@ import { ago, historyPage } from "./history.js";
 import { foldersPage } from "./folders.js";
 import { storagePanel } from "./storage.js";
 import { openItem, openChannel, closePlayer, zap } from "./player.js";
-import { keyboard, remote, setRemote, setTv } from "./keys.js";
+import { editing, keyboard, remote, setRemote, setTv } from "./keys.js";
 import { banner, shelfRow } from "./banner.js";
 import { applyLayout, layout, onLayout, otherRow, tvHome, tvMode } from "./tvmode.js";
 import { applyTheme, themePanel } from "./theme.js";
@@ -718,7 +718,7 @@ document.addEventListener("keydown", e => {
   const d = DIR[e.key], from = document.activeElement, dialogs = document.querySelectorAll("dialog[open]");
   if (e.key === "Escape" && remote() && !dialogs.length && !["", "#/", "#"].includes(location.hash)) { e.preventDefault(); return history.back(); }
   if (!d || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || from.matches?.("input[type=range]")) return;
-  if (!remote()) { // with a real keyboard, these keys also work inside the fields
+  if (!remote() || editing(from)) { // with a real keyboard, these keys also work inside the fields
     if (from.matches?.("select") || (from.matches?.("input") && (d[0] || ["checkbox", "date", "time", "number"].includes(from.type)))) return;
   }
   const scope = dialogs[dialogs.length - 1] || document.querySelector("#player:not([hidden]) :is(.side, .menu)") || document;

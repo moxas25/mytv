@@ -40,7 +40,14 @@ export function keyboard({ type, back, clear, done, numbers }) {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === "Backspace") { e.preventDefault(); e.stopPropagation(); back(); } else if (e.key.length === 1 && (e.key !== " " || !remote())) { e.preventDefault(); e.stopPropagation(); type(e.key); }
   });
+  grid.addEventListener("paste", e => { const t = pasted(e); if (t) type(t); });
   return grid;
+}
+/** What someone pastes with Ctrl+V, on one line. */
+function pasted(e) {
+  const t = e.defaultPrevented ? "" : (e.clipboardData?.getData("text") || "").replace(/\s*[\r\n]+\s*/g, " ").trim();
+  if (t) e.preventDefault();
+  return t;
 }
 
 const TEXT = ["text", "search", "url", "password", "number", "email", "tel"];
@@ -58,10 +65,14 @@ function typeIn(el) {
   const max = el.maxLength > 0 ? el.maxLength : 2000;
   const line = h("div", { className: "typed", "aria-live": "polite" });
   const show = () => { line.replaceChildren(h("span", null, text ? (open ? text : "•".repeat(text.length)) : h("i", null, el.placeholder || "")), h("b")); line.scrollLeft = 1e6; };
+  const add = c => { text = (text + c).slice(0, max); show(); };
   const d = ui.dialog(labelOf(el), line, el.type === "password" && h("button", { type: "button", className: "link", onclick: e => { open = !open; e.target.textContent = open ? "Hide the password" : "Show the password"; show(); } }, "Show the password"),
-    keyboard({ numbers: el.type === "number" || el.inputMode === "numeric", type: c => { if (text.length < max) text += c; show(); }, back: () => { text = [...text].slice(0, -1).join(""); show(); }, clear: () => { text = ""; show(); },
+    keyboard({ numbers: el.type === "number" || el.inputMode === "numeric", type: add, back: () => { text = [...text].slice(0, -1).join(""); show(); }, clear: () => { text = ""; show(); },
       done: () => { put(el, text); d.close(); onward(el); } }));
   d.classList.add("typing");
+  const paste = e => { const t = pasted(e); if (t) add(t); }; // also when no key has the focus
+  document.addEventListener("paste", paste);
+  d.addEventListener("close", () => document.removeEventListener("paste", paste));
   show();
   d.querySelector(".keygrid .key").focus();
 }
@@ -84,12 +95,14 @@ function open(el) {
 }
 const opens = el => el.matches?.("select") || (el.matches?.("input") && !el.readOnly && !el.dataset.inline && [...TEXT, "date", "time"].includes(el.type));
 
-let typedIn = null; // someone with a real keyboard: then Enter just sends the form
+let typedIn = null, clicked = null; // someone with a real keyboard: then Enter just sends the form
+export const editing = el => el === typedIn || el === clicked;
 document.addEventListener("input", e => { if (e.isTrusted) typedIn = e.target; });
-document.addEventListener("focusin", e => { if (e.target !== typedIn) typedIn = null; });
+document.addEventListener("focusin", e => { if (e.target !== typedIn) typedIn = null; if (e.target !== clicked) clicked = null; });
 document.addEventListener("keydown", e => {
   if (e.key !== "Enter" || !remote() || !opens(e.target) || e.target === typedIn) return;
   e.preventDefault(); e.stopPropagation();
   open(e.target);
 }, true);
-document.addEventListener("mousedown", e => { if (remote() && opens(e.target)) { e.preventDefault(); e.target.focus(); open(e.target); } }, true);
+// Someone with a mouse has a real keyboard too, and wants to paste: then a field is just a field. Not on the TV box.
+document.addEventListener("mousedown", e => { if (!onTv && opens(e.target)) clicked = e.target; else if (onTv && remote() && opens(e.target)) { e.preventDefault(); e.target.focus(); open(e.target); } }, true);
