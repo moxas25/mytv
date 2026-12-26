@@ -273,7 +273,8 @@ def listing(user: dict) -> dict:
                   "FROM shared s LEFT JOIN users u ON u.id=s.user_id LEFT JOIN items i ON i.id=s.item_id "
                   "LEFT JOIN progress p ON p.item_id=s.item_id AND p.user_id=? ORDER BY s.added DESC, s.id DESC LIMIT 500", user["id"])
     for r in rows:
-        r["mine"] = bool(user["is_admin"] or r.pop("user_id") == user["id"])
+        r["mine"] = bool(user["is_admin"])  # may change it
+        r.pop("user_id")
     return {"items": rows, "coming": [{"name": u["name"], "got": u["got"], "size": u["size"]} for u in _uploads.values() if not u["done"] and time.time() - u["t"] < 60]}
 
 

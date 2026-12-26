@@ -156,6 +156,8 @@ MyTV has no satellite reception of its own, but it can show channels from a prog
 
 ### Record
 
+Only administrators record. Everyone can watch the recordings.
+
 - From the guide: choose a programme, **Record**. It starts 2 minutes early and stops 5 minutes late.
 - A whole show: choose one of its programmes in the guide, **Record every episode**. New episodes are planned as soon as they are in the guide, and move along when the guide changes. Repeats are skipped when the guide says which episode it is. Under **Recordings** you see the shows and can stop them.
 - While watching: the round button at the bottom. Record this programme, or 30 minutes to 4 hours.
@@ -173,7 +175,7 @@ Choose a programme in the guide and press **Remind me**. A minute before it star
 
 ## Share from your phone
 
-Open **Share** on the TV or computer and scan the QR code with your phone (same wifi). A page opens where you choose photos, videos or music, and they show up on the TV. No account is needed for sending; the code works for two hours and can only be used to send.
+Open **Share** on the TV or computer and scan the QR code with your phone (same wifi). A page opens where you choose photos, videos or music, and they show up on the TV. Only an administrator can open this code. No account is needed for sending with it; the code works for two hours and can only be used to send.
 
 If the page does not open on the phone, choose **The page does not open** under the code, or allow Python on private networks in the Windows firewall.
 
@@ -191,11 +193,26 @@ Settings, **This screen**. These choices belong to the TV, computer or phone you
 
 Settings, **Colors**: black with blue is the default. Choose another ready-made look, or **Custom** to mix any background and accent. That works with a remote too. Colors and your picture belong to you, so you see them on every screen where you sign in.
 
+### Administrators and other people
+
+| | Administrator | Everyone else |
+| --- | --- | --- |
+| Watch everything, favourites, watchlist, history, reminders | Yes | Yes, their own |
+| Collections | Their own | Their own |
+| Colors, screensaver, picture, password, layout of a screen | Their own | Their own |
+| Folders, IPTV, drives, address, people, keys | Yes | No |
+| Posters, titles, folder names and flags | Yes | No |
+| Record, share files, find subtitles, delete | Yes | No, but they can watch what is there |
+
+You choose this when you add someone in Settings, **People**.
+
 ### Signing in
 
-The very first time, you make the administrator account. After that, every phone, tablet and computer shows the sign in page when you open MyTV. Reloading the page does not ask again, half an hour away from MyTV does. A phone that is connected as the remote keeps working as the remote.
+The very first time, you make the administrator account. After that, every computer and tablet shows the sign in page when you open MyTV. A phone first asks if you want to watch or use it as the remote. Reloading the page does not ask again, half an hour away from MyTV does. A phone that is connected as the remote keeps working as the remote.
 
-Only the TV box itself stays signed in. Anyone at the TV can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
+The TV box itself stays signed in. For another screen that you use as a TV, such as a PC on a projector, tick **This is my TV** when you sign in, or later in Settings, **This screen**. It then stays signed in too, also after standby or a restart.
+
+Anyone at the TV box can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
 
 ## Your own posters and banners
 
@@ -206,7 +223,7 @@ The title and year are in the same place, for when TMDB found the wrong film.
 ## Watchlist and collections
 
 - **Watchlist** on the page of a film or show keeps it for later. The list is on Home and in **Films & shows**, and everyone has their own.
-- **Collections** are films and shows that you put together, such as "Ramadan evenings". Make them in **Films & shows**, **Collections**, or with **More** on the page of a film. Everyone sees them; only the maker and administrators can change them.
+- **Collections** are films and shows that you put together, such as "Ramadan evenings". Make them in **Films & shows**, **Collections**, or with **More** on the page of a film. Everyone has their own, and nobody else sees them.
 
 ## Subtitles
 
@@ -242,17 +259,20 @@ Skipping intros by itself and the question if you are still watching can be chan
 
 ## Your phone as the remote
 
-1. Open MyTV on your phone, sign in and choose the remote in the corner. You see the screens on your network that have MyTV open, with their IP address.
+On a phone, MyTV starts with a choice: **Watch here** or **Use as remote**.
+
+1. Choose **Use as remote**, then **Sign in**. You see the screens on your network that have MyTV open, with their IP address.
 2. Tap your screen. It shows a code in the corner for a minute, also in the middle of a film. Type that code on your phone. A screen where you are signed in with the same name connects right away, without a code.
 
-Guests don't need an account, but they don't see the list. For them, choose the remote in the top right corner of the TV or computer (in TV mode with only arrow keys, it is under your name in the menu) and scan the code with the camera of the phone, or type its PIN.
+Guests don't need an account, but they don't see the list. They choose **Use as remote**, then **Guest**, and type a PIN. To show that PIN, choose the remote in the top right corner of the TV or computer (in TV mode with only arrow keys, it is under your name in the menu) and let them type it, or scan the code with the camera of the phone.
 
 Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and forward, and channel up and down. When a film plays, you can drag the time bar. When the TV asks for text, for example in Search, you type it on your phone.
 
 - **One screen only.** A code belongs to the screen that shows it. It works once and for 10 minutes, so you never control someone else's TV by accident. More phones can control the same screen: choose the remote again, then **Another phone**.
 - **Guests only when you want it.** Someone without an account can't see your screens or make a code appear. They need the code that you open on the TV. A phone can do everything that the person signed in on that screen can do, like any other remote.
-- **It stays connected.** Lock your phone, close the page, restart MyTV or the computer: open the remote again and it goes on. Only **Disconnect**, on the phone or on the screen, ends it. A phone that was not used for 30 days is forgotten.
+- **It stays connected.** Lock your phone, close the page, restart MyTV or the computer: choose **Use as remote** again and it goes on. Only **Disconnect**, on the phone or on the screen, ends it. A phone that was not used for 30 days is forgotten.
 - **Lost it anyway?** You never need the TV itself to get back: choose your screen on the phone again. A guest without an account needs a new code from the TV. A screen that has a working remote at that moment does not show a code when someone else asks.
+- **Keyboard** opens the keyboard of your phone. What you type goes into the field that is selected on the screen, for example your name and password. When there is no field, it searches.
 - **Minimize** and **Full screen** are at the bottom. **Full screen** turns it on and off, and stays on when you go back to Home. A browser only allows this after a real key press on the computer. When the browser runs on the Windows computer that MyTV runs on, MyTV presses a key there for you. On another computer, it goes full screen at the first click or key there.
 
 ## With a remote control

@@ -149,7 +149,7 @@ class Player {
           this.live ? [b("up", "Previous channel", () => this.zap(-1)), b("down", "Next channel", () => this.zap(1))]
             : [ten("rew", "Back 10 seconds", -10), ten("fwd", "Forward 10 seconds", 10)],
           this.nextBtn, this.muteBtn, this.vol, this.timeEl, this.liveBtn, h("span", { className: "gap" }), this.sleepBtn,
-          this.live && (this.recBtn = b("rec", "Record", () => this.channel && recordNow(this.channel, () => this.paintRec()), { className: "ib recbtn" })),
+          this.live && window.isAdmin && (this.recBtn = b("rec", "Record", () => this.channel && recordNow(this.channel, () => this.paintRec()), { className: "ib recbtn" })),
           this.live && b("list", "Channels", () => this.toggleSide()),
           b("subs", this.live ? "Quality and sleep timer" : "Subtitles, sound, quality and sleep timer", () => this.toggleMenu()), less("wide-only"), this.fullBtn)));
     this.spin = h("div", { className: "spin" });
@@ -384,6 +384,7 @@ class Player {
   }
 
   paintRec() {
+    if (!this.recBtn) return; // only an administrator records
     const on = !!marks.busy(this.channelId);
     this.recBtn.classList.toggle("on", on);
     this.recBtn.title = on ? "Being recorded" : "Record";
@@ -563,7 +564,7 @@ class Player {
     if (!this.live && this.item) {
       parts.push(h("h3", null, "Subtitles"), row(this.sub < 0, "Off", () => { this.sub = -1; this.keep("subs", ""); this.addSubs(); }),
         this.item.subs.map((s, i) => row(this.sub === i, s.label, () => { this.sub = i; this.keep("subs", s.lang || s.label); this.addSubs(); })),
-        link("search", "Find subtitles", () => findDialog(this.item, window.isAdmin, (subs, at) => { if (P !== this) return; this.item.subs = subs; this.sub = at; this.keep("subs", subs[at]?.lang || ""); this.addSubs(); }).catch(e => toast(e.message))),
+        window.isAdmin && link("search", "Find subtitles", () => findDialog(this.item, window.isAdmin, (subs, at) => { if (P !== this) return; this.item.subs = subs; this.sub = at; this.keep("subs", subs[at]?.lang || ""); this.addSubs(); }).catch(e => toast(e.message))),
         link("edit", this.sub >= 0 ? "Size, color and timing" : "Size and color", () => lookDialog(this.sub >= 0 && { get: () => this.shiftNow(), set: by => { shift = { id: this.item.id, by }; this.addSubs(); } })));
       if (this.item.audio.length > 1) parts.push(h("h3", null, "Sound"), this.item.audio.map((a, i) => row(this.audio === a.index,
         [a.language || `Track ${i + 1}`, a.title, a.channels].filter(Boolean).join(", "), () => { this.audio = a.index; this.keep("audio", `${a.lang}|${a.title}`); this.load(this.now()); })));

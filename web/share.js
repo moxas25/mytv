@@ -21,8 +21,8 @@ export function qr(text) {
 
 /** Builds the page. `ask` shows a question with a button; `poll` repeats something while the page is open. */
 export async function sharePage({ ask, poll, tv, me }) {
-  const [link, first] = await Promise.all([api("share/link", {}), api("share")]);
-  const grid = h("div", { className: "wall shared" }), coming = h("div", { className: "rows coming" }), empty = h("p", { className: "quiet" }, "Nothing shared yet. What you send shows up here for everyone who uses this MyTV.");
+  const [link, first] = await Promise.all([me.is_admin ? api("share/link", {}) : { urls: [] }, api("share")]);
+  const grid = h("div", { className: "wall shared" }), coming = h("div", { className: "rows coming" }), empty = h("p", { className: "quiet" }, me.is_admin ? "Nothing shared yet. What you send shows up here for everyone who uses this MyTV." : "Nothing shared yet. What an administrator shares shows up here.");
   let last = "";
 
   function paint(d) {
@@ -57,9 +57,9 @@ export async function sharePage({ ask, poll, tv, me }) {
       h("p", null, "Still nothing? In the Windows firewall, allow Python on private networks."))));
 
   const out = h("div", null, h("div", { className: "head" }, h("h1", null, "Share")),
-    h("section", { className: tv ? "" : "sharetop" }, !tv && h("div", { className: "here" }, h("h2", null, "Send from this device"), uploader({ onsent: refresh })), phone),
+    me.is_admin && h("section", { className: tv ? "" : "sharetop" }, !tv && h("div", { className: "here" }, h("h2", null, "Send from this device"), uploader({ onsent: refresh })), phone),
     h("section", null, h("div", { className: "sec" }, h("h2", null, "Shared")), coming, empty, grid),
-    h("p", { className: "small quiet" }, `The files are in ${link.folder}. You can also put files in that folder yourself.`));
+    me.is_admin && h("p", { className: "small quiet" }, `The files are in ${link.folder}. You can also put files in that folder yourself.`));
   out.addEventListener("shown", () => poll(refresh, 2000));
   return out;
 }

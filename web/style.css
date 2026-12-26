@@ -595,9 +595,17 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .myscreens button.row:disabled { opacity: .5; }
 .codechip { position: fixed; inset: 24px 24px auto auto; z-index: 60; margin: 0; display: flex; align-items: center; gap: 18px; padding: 16px 20px 16px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--dusk); color: var(--paper); box-shadow: 0 10px 40px rgba(0, 0, 0, .6); }
 .codechip svg { width: 132px; height: 132px; }
+.choices, .waysin .myscreens:has(.choice) { display: grid; gap: 12px; }
+.choice { display: grid; grid-template-columns: 30px minmax(0, 1fr); align-items: center; gap: 18px; width: 100%; min-height: 92px; padding: 16px 20px; border: 1px solid var(--line); border-radius: 12px; background: var(--dusk); color: var(--paper); text-align: left; text-decoration: none; font: inherit; }
+.choice .i { width: 30px; height: 30px; color: var(--lamp); }
+.choice b { display: block; font-size: 19px; }
+.choice .small { display: block; margin-top: 3px; color: var(--haze); }
+.waysin:has(.choice) { margin-bottom: 26px; }
+.choice:hover, .choice:active { background: var(--dusk-2); }
+@media (pointer: coarse) and (max-width: 800px), (pointer: coarse) and (max-height: 500px) { .phonebtn { display: none; } } /* a phone chooses this on the start page */
 .pinform { display: grid; gap: 12px; }
 .pinform input.pin.pin.pin { font-size: 32px; font-weight: 700; text-align: center; letter-spacing: .1em; min-height: 68px; }
-.pinform .err:empty { display: none; }
+.pinform[hidden], .pinform .err:empty { display: none; }
 .padpage { overflow: hidden; overscroll-behavior: none; }
 .padpage .gate { margin: 0; }
 .padpage .gate h1 { margin-bottom: 12px; }
@@ -638,6 +646,7 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .ring .ok { inset: 28%; width: 44%; height: 44%; border-radius: 50%; background: var(--lamp); color: var(--on-lamp); box-shadow: 0 0 0 7px var(--night); font-size: 24px; }
 .ring .ok.down { background: var(--paper); color: var(--night); }
 .words, .media, .volume { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.words { gap: 8px; }
 .words .pk { height: 62px; border-radius: 14px; align-content: center; gap: 4px; font-size: 12.5px; font-weight: 600; }
 .words .pk svg { width: 22px; height: 22px; }
 .ch { grid-auto-flow: column; justify-content: center; gap: 8px; font-weight: 700; }

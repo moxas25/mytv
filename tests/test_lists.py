@@ -91,16 +91,20 @@ class Lists(unittest.TestCase):
 
     def test_collections(self):
         cid = app.new_collection("  Ramadan   evenings ", None, self.kid)["id"]
-        self.no(400, app.new_collection, "ramadan evenings", None, self.mo)
+        self.no(400, app.new_collection, "ramadan evenings", None, self.kid)
         self.no(400, app.new_collection, "  ", None, self.mo)
+        app.new_collection("Ramadan evenings", None, self.mo)  # everyone has their own, so the name is free
         app.collection_put(cid, self.films, True, self.kid)
-        order = lambda s: (app.change_collection(cid, None, s, self.kid), [c["title"] for c in app.collection(cid, self.mo)["items"]])[1]  # noqa: E731
+        order = lambda s: (app.change_collection(cid, None, s, self.kid), [c["title"] for c in app.collection(cid, self.kid)["items"]])[1]  # noqa: E731
         self.assertEqual((order("year"), order("title"), order("added")), (["C", "B", "A"], ["A", "B", "C"], ["B", "A", "C"]))
         other = app.new_collection("Of Mo", self.films[0], self.mo)["id"]
-        self.no(403, app.collection_put, other, self.films, True, self.kid)
-        self.no(403, app.drop_collection, other, self.kid)
-        self.assertEqual({c["name"]: (c["count"], c["has"], c["mine"]) for c in app.collections(self.films[0], self.kid)}, {"Of Mo": (1, True, False), "Ramadan evenings": (3, True, True)})
-        app.drop_collection(cid, self.mo)
+        for who, cid2 in ((self.kid, other), (self.mo, cid)):  # also an administrator does not see those of someone else
+            self.no(404, app.collection, cid2, who)
+            self.no(404, app.collection_put, cid2, self.films, True, who)
+            self.no(404, app.change_collection, cid2, "Mine", None, who)
+            self.no(404, app.drop_collection, cid2, who)
+        self.assertEqual({c["name"]: (c["count"], c["has"]) for c in app.collections(self.films[0], self.kid)}, {"Ramadan evenings": (3, True)})
+        app.drop_collection(cid, self.kid)
         self.assertEqual(db.val("SELECT COUNT(*) FROM items"), 3)
 
     def test_reminders(self):

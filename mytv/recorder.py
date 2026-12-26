@@ -153,7 +153,8 @@ def series_list(user: dict) -> list[dict]:
     rows = db.all("SELECT s.id,s.channel_id,s.channel,s.title,s.user_id,s.error,u.name who,(SELECT COUNT(*) FROM recordings r WHERE r.series_id=s.id AND r.status='planned') planned,"
                   "(SELECT COUNT(*) FROM recordings r WHERE r.series_id=s.id AND r.status='done') done FROM series s LEFT JOIN users u ON u.id=s.user_id ORDER BY s.title COLLATE NOCASE")
     for r in rows:
-        r["mine"] = bool(user["is_admin"] or r.pop("user_id") == user["id"])
+        r["mine"] = bool(user["is_admin"])  # may change it
+        r.pop("user_id")
     return rows
 
 
@@ -383,7 +384,8 @@ def listing(user: dict) -> dict:
                   "(i.thumb IS NOT NULL AND i.thumb!='') thumb,COALESCE(p.position,0) position,COALESCE(p.watched,0) watched FROM recordings r LEFT JOIN users u ON u.id=r.user_id "
                   "LEFT JOIN items i ON i.id=r.item_id LEFT JOIN progress p ON p.item_id=r.item_id AND p.user_id=? ORDER BY r.start", user["id"])
     for r in rows:
-        r["mine"] = bool(user["is_admin"] or r.pop("user_id") == user["id"])
+        r["mine"] = bool(user["is_admin"])  # may change it
+        r.pop("user_id")
     try:
         free = shutil.disk_usage(folder() if folder().exists() else db.DATA).free
     except OSError:

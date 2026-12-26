@@ -132,10 +132,17 @@ def admin(u: dict = Depends(user)) -> dict:
 
 
 def _sign_in(request: Request, response: Response, uid: int):
-    """Only the TV box remembers who was signed in. Other devices sign in again when they open MyTV (see `opened` in web/lib.js)."""
+    """Only the TV box remembers who was signed in, and screens marked as a TV (see /api/stay). Other devices sign in again when they open MyTV (see `opened` in web/lib.js)."""
     t = secrets.token_urlsafe(32)
     db.run("INSERT INTO sessions VALUES(?,?,?)", _token_hash(t), uid, int(time.time()))
     response.set_cookie(COOKIE, t, max_age=365 * 86400 if at_the_tv(request) else None, httponly=True, samesite="lax")
+
+
+@app.post("/api/stay")
+def stay(request: Request, response: Response, on: bool = Body(embed=True), _=Depends(user)):
+    """This screen is used as a TV: it stays signed in for a year, counted from the last time it was opened."""
+    response.set_cookie(COOKIE, _cookie(request), max_age=365 * 86400 if on or at_the_tv(request) else None, httponly=True, samesite="lax")
+    return {"ok": True}
 
 
 def _new_user(name, pw, is_admin) -> int:
@@ -195,6 +202,8 @@ def set_screen(request: Request, response: Response, ask: bool | None = Body(Non
     here = at_the_tv(request)
     if not here and (ask, start, open) != (None, None, None):
         bad("Only the TV box can start without signing in.", 403)
+    if not u["is_admin"] and (ask, start) != (None, None):
+        bad("Only an administrator can choose how the TV starts.", 403)
     s = _screen(request)
     if not s:
         t = secrets.token_urlsafe(32)
@@ -380,6 +389,7 @@ def delete_user(uid: int, u=Depends(admin)):
     if uid == u["id"]:
         bad("You can't remove your own account.")
     artwork.drop_saver(uid)
+    db.run("DELETE FROM collections WHERE user_id=?", uid)
     db.run("DELETE FROM users WHERE id=?", uid)
     return {"ok": True}
 
@@ -754,12 +764,9 @@ def list_item(iid: int, on: bool = Body(embed=True), u=Depends(user)):
 IN_COLLECTION = {"added": "ci.added, i.id", "year": "i.year IS NULL, i.year, i.title COLLATE NOCASE", "title": "i.title COLLATE NOCASE"}
 
 
-def _collection(cid: int, u=None) -> dict:
-    """With `u`: only for someone who may change it."""
-    c = db.one("SELECT * FROM collections WHERE id=?", cid) or bad("This collection is gone.", 404)
-    if u and not (u["is_admin"] or c["user_id"] == u["id"]):
-        bad("Only the person who made this collection or an administrator can change it.", 403)
-    return c
+def _collection(cid: int, u) -> dict:
+    """Everyone has their own. Those of someone else do not exist for you, also not for an administrator."""
+    return db.one("SELECT * FROM collections WHERE id=? AND user_id=?", cid, u["id"]) or bad("This collection is gone.", 404)
 
 
 def _in(c: dict, u, limit=1000) -> list[dict]:
@@ -771,7 +778,7 @@ def _in(c: dict, u, limit=1000) -> list[dict]:
 def _collections(u) -> list[dict]:
     """For the overview: the name, how many, and four to show."""
     count = {r["collection_id"]: r["n"] for r in db.all("SELECT collection_id,COUNT(*) n FROM collection_items GROUP BY collection_id")}
-    return [{"id": c["id"], "name": c["name"], "count": count.get(c["id"], 0), "mine": bool(u["is_admin"] or c["user_id"] == u["id"]), "items": _in(c, u, 4)} for c in db.all("SELECT * FROM collections ORDER BY name COLLATE NOCASE")]
+    return [{"id": c["id"], "name": c["name"], "count": count.get(c["id"], 0), "items": _in(c, u, 4)} for c in db.all("SELECT * FROM collections WHERE user_id=? ORDER BY name COLLATE NOCASE", u["id"])]
 
 
 def _name(text: str) -> str:
@@ -790,7 +797,7 @@ def collections(item: int | None = None, u=Depends(user)):
 @app.post("/api/collections")
 def new_collection(name: str = Body(), item: int | None = Body(None), u=Depends(user)):
     name = _name(name)
-    if db.val("SELECT 1 FROM collections WHERE name=? COLLATE NOCASE", name):
+    if db.val("SELECT 1 FROM collections WHERE name=? COLLATE NOCASE AND user_id=?", name, u["id"]):
         bad("There already is a collection with this name.")
     cid = db.run("INSERT INTO collections(name,user_id,created) VALUES(?,?,?)", name, u["id"], int(time.time())).lastrowid
     if item is not None:
@@ -800,8 +807,8 @@ def new_collection(name: str = Body(), item: int | None = Body(None), u=Depends(
 
 @app.get("/api/collections/{cid}")
 def collection(cid: int, u=Depends(user)):
-    c = _collection(cid)
-    return {"id": cid, "name": c["name"], "sort": c["sort"], "mine": bool(u["is_admin"] or c["user_id"] == u["id"]), "items": _in(c, u)}
+    c = _collection(cid, u)
+    return {"id": cid, "name": c["name"], "sort": c["sort"], "items": _in(c, u)}
 
 
 @app.post("/api/collections/{cid}")
@@ -809,7 +816,7 @@ def change_collection(cid: int, name: str | None = Body(None), sort: str | None 
     _collection(cid, u)
     if name is not None:
         name = _name(name)
-        if db.val("SELECT 1 FROM collections WHERE name=? COLLATE NOCASE AND id!=?", name, cid):
+        if db.val("SELECT 1 FROM collections WHERE name=? COLLATE NOCASE AND id!=? AND user_id=?", name, cid, u["id"]):
             bad("There already is a collection with this name.")
         db.run("UPDATE collections SET name=? WHERE id=?", name, cid)
     if sort in IN_COLLECTION:
@@ -894,14 +901,14 @@ def opensubs_ready(_=Depends(user)):
 
 
 @app.get("/api/items/{iid}/findsubs")
-def find_subs(iid: int, lang: str, _=Depends(user)):
+def find_subs(iid: int, lang: str, _=Depends(admin)):
     it = _playable(iid)
     have = {r["file_id"] for r in db.all("SELECT file_id FROM found_subs WHERE item_id=?", iid)}
     return [{**s, "have": s["file_id"] in have} for s in opensubs.search(it, lang)]
 
 
 @app.post("/api/items/{iid}/findsubs")
-def get_subs(iid: int, file_id: int = Body(), lang: str = Body(), _=Depends(user)):
+def get_subs(iid: int, file_id: int = Body(), lang: str = Body(), _=Depends(admin)):
     it = _playable(iid)
     got = opensubs.fetch(it, file_id, lang)
     subs = [{"label": s["label"], "lang": s["lang"], "found": s.get("found")} for s in scanner.subtitles(it)]
@@ -909,7 +916,7 @@ def get_subs(iid: int, file_id: int = Body(), lang: str = Body(), _=Depends(user
 
 
 @app.delete("/api/findsubs/{sid}")
-def drop_subs(sid: int, _=Depends(user)):
+def drop_subs(sid: int, _=Depends(admin)):
     opensubs.remove(sid)
     return {"ok": True}
 
@@ -1128,27 +1135,24 @@ def recording_marks(_=Depends(user)):
 
 @app.post("/api/recordings")
 def record(channel_id: int = Body(), start: int = Body(), stop: int = Body(), title: str = Body(""), subtitle: str | None = Body(None),
-           descr: str | None = Body(None), guide: bool = Body(False), ep: str | None = Body(None), u=Depends(user)):
+           descr: str | None = Body(None), guide: bool = Body(False), ep: str | None = Body(None), u=Depends(admin)):
     ch = db.one("SELECT * FROM channels WHERE id=?", channel_id) or bad("This channel is gone.", 404)
     return recorder.plan(ch, u["id"], start, stop, title[:200], subtitle, descr, guide, ep if ep and re.fullmatch(r"S\d{2,4}E\d{2,4}", ep) else None)
 
 
-def _recording(rid, u) -> dict:
-    row = db.one("SELECT * FROM recordings WHERE id=?", rid) or bad("This recording is gone.", 404)
-    if not u["is_admin"] and row["user_id"] != u["id"]:
-        bad("Only the person who made this recording, or an administrator, can change it.", 403)
-    return row
+def _recording(rid) -> dict:
+    return db.one("SELECT * FROM recordings WHERE id=?", rid) or bad("This recording is gone.", 404)
 
 
 @app.post("/api/recordings/{rid}/stop")
-def record_stop(rid: int, u=Depends(user)):
-    recorder.stop(_recording(rid, u)["id"])
+def record_stop(rid: int, _=Depends(admin)):
+    recorder.stop(_recording(rid)["id"])
     return {"ok": True}
 
 
 @app.delete("/api/recordings/{rid}")
-def record_delete(rid: int, u=Depends(user)):
-    recorder.delete(_recording(rid, u))
+def record_delete(rid: int, _=Depends(admin)):
+    recorder.delete(_recording(rid))
     return {"ok": True}
 
 
@@ -1158,16 +1162,14 @@ def series(u=Depends(user)):
 
 
 @app.post("/api/series")
-def follow_series(channel_id: int = Body(), title: str = Body(), u=Depends(user)):
+def follow_series(channel_id: int = Body(), title: str = Body(), u=Depends(admin)):
     ch = db.one("SELECT * FROM channels WHERE id=?", channel_id) or bad("This channel is gone.", 404)
     return recorder.follow(ch, u["id"], title[:200])
 
 
 @app.delete("/api/series/{sid}")
-def unfollow_series(sid: int, u=Depends(user)):
-    row = db.one("SELECT * FROM series WHERE id=?", sid) or bad("This show is not recorded any more.", 404)
-    if not u["is_admin"] and row["user_id"] != u["id"]:
-        bad("Only the person who chose this show, or an administrator, can change it.", 403)
+def unfollow_series(sid: int, _=Depends(admin)):
+    db.one("SELECT 1 FROM series WHERE id=?", sid) or bad("This show is not recorded any more.", 404)
     recorder.unfollow(sid)
     return {"ok": True}
 
@@ -1237,13 +1239,15 @@ def stop_stream(vid: str, _=Depends(user)):
 # ---- sharing --------------------------------------------------------------
 
 def sender(request: Request) -> int:
-    """Someone who may send files: signed in, or holding the key from a QR code."""
+    """Someone who may send files: an administrator, or a phone with the key from the QR code of one."""
     owner = share.key_owner(request.headers.get("x-share-key"))
-    if owner is not None and db.val("SELECT 1 FROM users WHERE id=?", owner):
+    if owner is not None and db.val("SELECT is_admin FROM users WHERE id=?", owner):
         return owner
     try:
-        return user(request)["id"]
-    except HTTPException:
+        return admin(user(request))["id"]
+    except HTTPException as e:
+        if e.status_code == 403:
+            raise
         bad("This link has expired. Open Share on the TV again and scan the new code.", 401)
 
 
@@ -1254,7 +1258,7 @@ def share_list(u=Depends(user)):
 
 
 @app.post("/api/share/link")
-def share_link(request: Request, u=Depends(user)):
+def share_link(request: Request, u=Depends(admin)):
     key = share.new_key(u["id"])
     urls = [f"{base}/share.html#{key}" for base in home_name.ways_in(*home_name.seen(request))]
     return {"urls": urls, "only_here": os.environ.get("MYTV_HOST") in ("127.0.0.1", "localhost"), "folder": str(share.DIR)}
@@ -1306,11 +1310,8 @@ def share_file(sid: int, which: str, _=Depends(user)):
 
 
 @app.delete("/api/share/{sid}")
-def share_delete(sid: int, u=Depends(user)):
-    s = _shared(sid)
-    if not u["is_admin"] and s["user_id"] != u["id"]:
-        bad("Only the person who shared this, or an administrator, can delete it.", 403)
-    share.remove(s)
+def share_delete(sid: int, _=Depends(admin)):
+    share.remove(_shared(sid))
     return {"ok": True}
 
 

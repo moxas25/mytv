@@ -1,5 +1,5 @@
 // The phone as a remote: the page with the buttons.
-import { h, icon, api, hms, toast, opened } from "./lib.js";
+import { h, icon, api, hms, toast, opened, isTv } from "./lib.js";
 import "./theme.js";
 import { call, join, paired, poll, waysIn } from "./pair.js";
 
@@ -56,8 +56,19 @@ const line = h("div", { className: "line" }, from, bar, to);
 
 const box = h("input", { type: "text", autocapitalize: "none", autocomplete: "off", spellcheck: false, enterKeyHint: "done", maxLength: 2000 });
 let boxFor = null, later;
-box.addEventListener("input", () => { clearTimeout(later); const id = boxFor; later = setTimeout(() => send({ do: "text", v: box.value, id }), 120); });
-const type = h("form", { className: "type", hidden: true, onsubmit: e => { e.preventDefault(); clearTimeout(later); send({ do: "done", v: box.value, id: boxFor }); box.blur(); } }, h("label", null, h("span", { className: "small quiet" }), box), h("button", { className: "btn main" }, "Done"));
+let byHand = false, wants = 0; // opened with the Keyboard button, and when the screen was asked for a field to type in
+box.addEventListener("input", () => {
+  clearTimeout(later);
+  if (boxFor === null) { if (box.value && Date.now() - wants > 2500) { wants = Date.now(); send({ do: "type", v: 1 }); } return; }
+  const id = boxFor; later = setTimeout(() => send({ do: "text", v: box.value, id }), 120);
+});
+const type = h("form", { className: "type", hidden: true, onsubmit: e => { e.preventDefault(); clearTimeout(later); byHand = false; if (boxFor !== null) send({ do: "done", v: box.value, id: boxFor }); box.blur(); paint(); } }, h("label", null, h("span", { className: "small quiet" }), box), h("button", { className: "btn main" }, "Done"));
+
+let wasOn = false;
+const keys = h("button", { type: "button", className: "pk word", onpointerdown: () => { wasOn = document.activeElement === box; }, onclick: () => { // a normal click: only then a phone lets a page open its keyboard
+  byHand = !wasOn; wasOn = false;
+  if (byHand) { paint(); box.focus(); } else { box.blur(); paint(); }
+} }, icon("keys"), h("span", null, "Keyboard"));
 
 const playing = key("Play or pause", icon("play"), { do: "play", v: "toggle" }, { cls: "big" });
 const back10 = ten("rew", "Back 10 seconds", "back10"), fwd10 = ten("fwd", "Forward 10 seconds", "fwd10"), next = key("Next episode", icon("next"), { do: "play", v: "next" });
@@ -69,7 +80,7 @@ const pad = h("div", { className: "pad" },
   h("header", null, h("div", { className: "whereto" }, dot, where), h("button", { type: "button", className: "btn", onclick: () => { call("leave", link.key, {}).catch(() => {}); ended(""); } }, "Disconnect")),
   h("section", { className: "on" }, title, sub, line), type,
   h("div", { className: "ring" }, arrow("Up", "up", "Up"), arrow("Left", "left", "Left"), arrow("Right", "right", "Right"), arrow("Down", "down", "Down"), key("OK", "OK", { do: "key", v: "Enter" }, { cls: "ok wide" })),
-  h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), small("live", "Live TV", { do: "go", v: "live" })),
+  h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), small("live", "Live TV", { do: "go", v: "live" }), keys),
   media, low);
 
 function paint() {
@@ -92,12 +103,19 @@ function paint() {
   if (S.click && !clicked) toast("The browser blocks this until someone clicks or presses a key on that computer. Then it goes full screen by itself.");
   clicked = !!S.click;
   volume.style.setProperty("--vol", p && !p.muted ? p.vol : 0);
-  type.hidden = !t;
+  type.hidden = !t && !byHand;
   if (t && t.id !== boxFor) {
-    boxFor = t.id; box.value = t.text; box.type = t.secret ? "password" : "text"; box.inputMode = t.numbers ? "numeric" : "text"; box.placeholder = t.live ? "Type here to search" : "Type here";
+    const early = wants && box.value; // typed before the screen had a field for it
+    boxFor = t.id; wants = 0;
+    if (early) send({ do: "text", v: early, id: t.id }); else box.value = t.text;
+     box.type = t.secret ? "password" : "text"; box.inputMode = t.numbers ? "numeric" : "text"; box.placeholder = t.live ? "Type here to search" : "Type here";
     type.querySelector("span").textContent = t.label; box.setAttribute("aria-label", t.label);
   } else if (t && document.activeElement !== box && !t.secret) box.value = t.text;
-  if (!t) { boxFor = null; if (document.activeElement === box) box.blur(); }
+  if (!t) {
+    if (boxFor !== null) { boxFor = null; box.value = ""; byHand = false; type.hidden = true; }
+    if (!byHand) { box.value = ""; if (document.activeElement === box) box.blur(); }
+    else if (!wants) { box.type = "text"; box.inputMode = "text"; box.placeholder = "Type here to search"; type.querySelector("span").textContent = "Search"; box.setAttribute("aria-label", "Search"); }
+  }
   tick();
 }
 function tick() {
@@ -151,7 +169,7 @@ function ended(why = "The connection with the screen has ended.") {
 }
 function ask(why) {
   main.replaceChildren(h("div", { className: "gate" }, h("div", null, h("h1", null, "Phone as remote"),
-    why && h("p", { className: "quiet" }, why), waysIn(begin), h("p", null, h("a", { className: "link", href: "./" }, "Open MyTV on this device")))));
+    why && h("p", { className: "quiet" }, why), waysIn(begin), h("p", null, h("a", { className: "link", href: "./" }, "Back to MyTV")))));
 }
 function begin() {
   link = paired.get(); S = {}; here = true;
@@ -162,6 +180,6 @@ function begin() {
 const code = decodeURIComponent(location.hash.slice(1));
 if (code) history.replaceState(null, "", location.pathname);
 try { if (code) await join(code); } catch (e) { if (!paired.get()) ask(e.message); else toast(e.message); }
-if (opened) { const m = await api("me").catch(() => null); if (m?.user && !m.tv) await api("logout", {}).catch(() => null); } // the list of screens asks to sign in again; the remote itself goes on
+if (opened && !isTv()) { const m = await api("me").catch(() => null); if (m?.user && !m.tv) await api("logout", {}).catch(() => null); } // the list of screens asks to sign in again; the remote itself goes on
 if (paired.get()) begin(); else if (!main.firstChild) ask();
 window.addEventListener("hashchange", () => location.reload());

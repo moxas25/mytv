@@ -2,8 +2,8 @@
 import { h, icon, store, toast, ui } from "./lib.js";
 import { awake } from "./idle.js";
 import { qr } from "./share.js";
-import { call, paired, poll, waysIn } from "./pair.js";
-import { setPhoned, typing } from "./keys.js";
+import { call, poll, waysIn } from "./pair.js";
+import { setPhoned, toField, typing } from "./keys.js";
 import { grow, nowPlaying, playerDo } from "./player.js";
 import { goFull, isFull, leaveFull, setNudge, waitsForClick } from "./full.js";
 
@@ -12,23 +12,21 @@ const mem = { get key() { try { return sessionStorage.getItem("kk.screen"); } ca
 let phones = [], running = null, box = null, tv = false;
 export const setRemoteTv = v => { tv = v; };
 
-const phoneSized = () => matchMedia("(max-width: 800px) and (pointer: coarse)").matches;
+export const phoneSized = () => matchMedia("(pointer: coarse) and (max-width: 800px), (pointer: coarse) and (max-height: 500px)").matches; // upright, or on its side
 export const remoteBtn = h("button", { type: "button", className: "phonebtn", title: "Phone as remote", "aria-label": "Phone as remote", onclick: () => openRemote() }, icon("remote"));
 const paintBtn = () => {
   remoteBtn.classList.toggle("on", !!phones.length);
-  if (phoneSized()) remoteBtn.classList.toggle("on", !!paired.get());
-  remoteBtn.title = phoneSized() && paired.get() ? `Back to the remote of ${paired.get().name}` : phones.length ? `Remote: ${phones.map(p => p.name).join(", ")}` : "Phone as remote";
+  remoteBtn.title = phones.length ? `Remote: ${phones.map(p => p.name).join(", ")}` : "Phone as remote";
 };
 
 // ---- the dialog
 
 export function openRemote() {
-  if (phoneSized() && paired.get()) return void (location.href = "remote.html");
   box?.close();
   const body = h("div", { className: "remotebox" }), d = box = ui.dialog("Phone as remote", body);
   d.show2 = (...kids) => body.replaceChildren(...kids.flat().filter(Boolean));
   d.addEventListener("close", () => { clearTimeout(d.again); if (box === d) { box = null; if (mem.key) call("hide", mem.key, {}).catch(() => {}); } });
-  if (phoneSized()) asRemote(d); else if (phones.length) connected(d); else showCode(d);
+  if (phones.length) connected(d); else showCode(d);
 }
 
 function asRemote(d) {
@@ -72,8 +70,8 @@ async function showCode(d) {
   if (box !== d) return;
   d.again = setTimeout(() => showCode(d), (r.seconds - 5) * 1000);
   d.show2(h("div", { className: "qrbox" }, r.link && qr(r.link), h("div", null,
-    h("p", null, r.link ? "Point the camera of your phone at the code." : "Open MyTV on your phone and choose the remote in the corner."),
-    h("p", { className: "small quiet" }, r.link ? "Or choose the remote in the corner of MyTV on your phone, and type this PIN:" : "Then type this PIN:"),
+    h("p", null, r.link ? "Point the camera of your phone at the code." : "Open MyTV on your phone and choose Use as remote."),
+    h("p", { className: "small quiet" }, r.link ? "Or open MyTV on your phone, choose Use as remote and type this PIN:" : "Then type this PIN:"),
     h("p", { className: "bigpin num" }, `${r.pin.slice(0, 3)} ${r.pin.slice(3)}`),
     h("p", { className: "small quiet" }, "The code is for this screen only and works once. After that your phone stays connected until you disconnect it."),
     r.only_here && h("p", { className: "small warn" }, "MyTV was started for this computer only, so a phone can't get in."))),
@@ -177,7 +175,7 @@ const isOpen = () => [...document.querySelectorAll("dialog[open]")].at(-1);
 
 function act(w) {
   if (w.do === "code") return void showChip(w.name);
-  if (w.do !== "joined" && w.do !== "left" && awake()) return; // it only wakes up the screen
+  if (w.do !== "joined" && w.do !== "left" && awake() && w.do !== "type") return; // it only wakes up the screen
   if (w.do === "joined") { hideChip(); toast(`${w.name} is now a remote for this screen`); if (box) connected(box); return; }
   if (w.do === "left") { toast(`${w.name} is no longer a remote`); if (box?.querySelector(".rows")) phones.length ? connected(box) : showCode(box); return; }
   setPhoned(true);
@@ -194,9 +192,11 @@ function act(w) {
     if (w.do === "done") t.done();
     return;
   }
-  if (w.do === "go") {
+  if (w.do === "type" && toField()) return;
+  if (w.do === "go" || w.do === "type") {
+    const to = PLACES[w.do === "go" ? w.v : "search"]; // nothing to type in here: then it is a search
     document.querySelectorAll("dialog[open]").forEach(d => d.close());
-    if (location.hash !== PLACES[w.v]) location.hash = PLACES[w.v]; else window.scrollTo(0, 0);
+    if (location.hash !== to) location.hash = to; else window.scrollTo(0, 0);
     return;
   }
   press(w.v === "Back" ? (nowPlaying() && !nowPlaying().mini && !isOpen() ? "Backspace" : "Escape") : w.v);

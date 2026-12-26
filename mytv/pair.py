@@ -261,7 +261,7 @@ def clean(what) -> dict | None:
     v, do = what.get("v"), what.get("do")
     if not isinstance(v, (str, int, float)):
         return None
-    if do == "key" and v in KEYS or do == "go" and v in PLACES or do == "play" and v in PLAYER:
+    if do == "key" and v in KEYS or do == "go" and v in PLACES or do == "play" and v in PLAYER or do == "type" and v == 1:
         return {"do": do, "v": v}
     if do == "seek" and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e6:
         return {"do": do, "v": v}

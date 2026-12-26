@@ -62,7 +62,7 @@ const nameOf = el => el.getAttribute("aria-label") || el.placeholder || [...(el.
 const labelOf = el => [...(el.closest("label")?.childNodes || [])].find(n => n.nodeType === 3)?.textContent.trim() || nameOf(el);
 
 function onward(el) {
-  const all = [...(el.closest("form, dialog, main")?.querySelectorAll("input, select, button.main") || [])].filter(x => x.offsetParent && !x.disabled);
+  const all = [...(el.closest("form, dialog, main")?.querySelectorAll("input:not([data-skip]), select, button.main") || [])].filter(x => x.offsetParent && !x.disabled);
   (all[all.indexOf(el) + 1] || el).focus();
 }
 const put = (el, value) => { el.value = value; for (const n of ["input", "change"]) el.dispatchEvent(new Event(n, { bubbles: true })); };
@@ -71,10 +71,24 @@ const put = (el, value) => { el.value = value; for (const n of ["input", "change
 let field = null, fields = 0;
 export function typing() {
   if (field) return field;
+  const at = document.activeElement;
+  if (textual(at) && at.type !== "search" && !at.closest(".findbox")) { // someone stands on a field: the phone can fill it right away
+    at.typingId ||= ++fields;
+    return { id: at.typingId, label: labelOf(at), secret: at.type === "password", numbers: at.type === "number" || at.inputMode === "numeric", get: () => at.value, set: v => put(at, at.maxLength > 0 ? v.slice(0, at.maxLength) : v), done: () => onward(at) };
+  }
   const q = document.querySelector(".findbox input, main input[type=search]");
   if (!q || q.offsetParent === null || document.querySelector("dialog[open], #player:not([hidden])")) return null;
   q.typingId ||= ++fields;
   return { id: q.typingId, label: q.getAttribute("aria-label") || "Search", live: true, get: () => q.value, set: v => { if (v !== q.value) { q.value = v; q.dispatchEvent(new Event("input", { bubbles: true })); } }, done: () => {} };
+}
+
+const textual = el => !!el?.matches?.("input") && TEXT.includes(el.type) && !el.readOnly && !el.disabled && el.offsetParent !== null;
+/** The phone opened its keyboard: go to a field to type in. False when there is none here. */
+export function toField() {
+  if (typing()) return true;
+  const d = [...document.querySelectorAll("dialog[open]")].at(-1), el = [...((d || document.querySelector("#main .gate"))?.querySelectorAll("input") || [])].find(textual);
+  el?.focus();
+  return !!el;
 }
 
 function typeIn(el) {

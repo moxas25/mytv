@@ -100,7 +100,7 @@ CREATE TABLE IF NOT EXISTS show_eps(               -- every episode that exists,
 CREATE TABLE IF NOT EXISTS watchlist(
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, item_id INTEGER NOT NULL REFERENCES items(id) ON DELETE CASCADE,
   added INTEGER NOT NULL, PRIMARY KEY(user_id, item_id));
-CREATE TABLE IF NOT EXISTS collections(            -- put together by someone, seen by everyone
+CREATE TABLE IF NOT EXISTS collections(            -- put together by someone, only for that person
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort TEXT NOT NULL DEFAULT 'added',
   user_id INTEGER REFERENCES users(id) ON DELETE SET NULL, created INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS collection_items(
@@ -196,6 +196,8 @@ def init():
         run("ALTER TABLE users ADD COLUMN avatar TEXT")
         run("ALTER TABLE users ADD COLUMN theme TEXT")
         run("ALTER TABLE items ADD COLUMN logo TEXT")
+    # until 2.12 collections were for everyone; those of people who are gone go to the first administrator
+    run("UPDATE collections SET user_id=(SELECT MIN(id) FROM users WHERE is_admin=1) WHERE user_id IS NULL")
     if "saver" not in {r["name"] for r in all("PRAGMA table_info(users)")}:  # added in 2.6
         run("ALTER TABLE users ADD COLUMN saver TEXT")
     if "own_poster" not in {r["name"] for r in all("PRAGMA table_info(items)")}:  # added in 2.4

@@ -17,7 +17,7 @@ export function newCollection(item, done) {
 
 /** Which collections a film is in. */
 export async function addTo(d) {
-  const all = (await api(`collections?item=${d.id}`)).filter(c => c.mine);
+  const all = (await api(`collections?item=${d.id}`));
   if (!all.length) return newCollection(d.id, (_id, name) => toast(`Added to ${name}`));
   const box = ui.dialog("Add to a collection", h("div", { className: "rows" }, all.map(c => h("div", { className: "row" }, h("label", { className: "check" },
     h("input", { type: "checkbox", checked: c.has, onchange: async e => { const x = e.target; try { await api(`collections/${c.id}/items`, { items: [d.id], on: x.checked }); } catch (err) { x.checked = !x.checked; toast(err.message); } } }),
@@ -34,8 +34,8 @@ export async function collectionPage(id, { card, again }) {
     ui.dialog("Rename collection", ui.form("Save name", async () => { await api(`collections/${id}`, { name: name.value }); again(); }, h("label", null, "Name", name)));
   };
   const remove = () => ui.confirmBox(`Remove ${c.name}?`, "Only the collection goes away. The films and shows stay.", "Remove collection", async () => { await api(`collections/${id}`, undefined, "DELETE"); location.hash = "#/library?show=collections"; });
-  return h("div", null, h("div", { className: "head full" }, h("h1", null, c.name), c.mine && c.items.length > 1 && order),
-    c.mine && h("div", { className: "acts", style: { "margin-bottom": "24px" } }, h("button", { type: "button", className: "btn main", "data-first": "", onclick: () => choose(c, again) }, icon("plus"), "Add films and shows"),
+  return h("div", null, h("div", { className: "head full" }, h("h1", null, c.name), c.items.length > 1 && order),
+    h("div", { className: "acts", style: { "margin-bottom": "24px" } }, h("button", { type: "button", className: "btn main", "data-first": "", onclick: () => choose(c, again) }, icon("plus"), "Add films and shows"),
       h("button", { type: "button", className: "btn", onclick: rename }, icon("pen"), "Rename"), h("button", { type: "button", className: "btn", onclick: remove }, icon("x"), "Remove")),
     h("div", { className: "wall" }, c.items.map(i => card(i))), !c.items.length && h("p", { className: "quiet" }, "Nothing in this collection yet."));
 }

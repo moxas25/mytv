@@ -107,12 +107,12 @@ export async function recordingsPage({ tabs, poll, me }) {
         s.mine && h("button", { className: "btn square", type: "button", title: "Stop recording this show", "aria-label": `Stop recording ${s.title}`, onclick: () => ui.confirmBox(`Stop recording ${s.title}?`, "New episodes are not recorded any more. What you already have stays.", "Stop recording", async () => { await stopShow(s); refresh(); }) }, icon("x")))))),
       good.length && h("section", null, h("div", { className: "sec" }, h("h2", null, "Recorded")), h("div", { className: "wall stills" }, good.map(tile))),
       bad.length && h("section", null, h("div", { className: "sec" }, h("h2", null, "Did not work")), h("div", { className: "rows" }, bad.map(r => h("div", { className: "row" }, icon("x"), h("div", null, h("b", null, r.title), h("div", { className: "small quiet num" }, when(r)), h("div", { className: "small warn" }, r.error)), r.mine && del(r, "Delete"))))),
-      !d.busy.length && !d.planned.length && !d.done.length && !d.series.length && !d.reminders.length && h("div", { className: "empty" }, h("h2", null, "No recordings yet"), h("p", null, "Choose a programme in the guide and press Record, or press the red dot while you watch a channel."), h("a", { className: "btn main", href: "#/guide" }, "Open the guide")),
+      !d.busy.length && !d.planned.length && !d.done.length && !d.series.length && !d.reminders.length && h("div", { className: "empty" }, h("h2", null, "No recordings yet"), h("p", null, me.is_admin ? "Choose a programme in the guide and press Record, or press the red dot while you watch a channel." : "What an administrator records shows up here."), h("a", { className: "btn main", href: "#/guide" }, "Open the guide")),
     ].filter(Boolean));
   }
   const refresh = async () => { const d = await all().catch(() => null); if (d) paint(d); };
   paint(await all());
-  const out = h("div", null, h("div", { className: "head full" }, h("h1", null, "Recordings"), tabs, h("button", { className: "btn", type: "button", onclick: () => recordAt(refresh).catch(e => toast(e.message)) }, icon("clock"), "Record at a set time")), box, note);
+  const out = h("div", null, h("div", { className: "head full" }, h("h1", null, "Recordings"), tabs, me.is_admin && h("button", { className: "btn", type: "button", onclick: () => recordAt(refresh).catch(e => toast(e.message)) }, icon("clock"), "Record at a set time")), box, note);
   out.addEventListener("shown", () => poll(refresh, 3000));
   return out;
 }

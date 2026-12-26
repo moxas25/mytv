@@ -42,6 +42,7 @@ const PATHS = {
   caps: '<path d="M12 4 4.500 12H8.500v7h7v-7h4z"/>',
   rec: '<circle class="f" cx="12" cy="12" r="6.500"/>', flag: '<path d="M6 21V4M6 5h12l-2.500 4L18 13H6"/>', move: '<path d="M3 6h6l2 2.500h10V19H3z"/><path d="M9 13.700h6M12.500 11l2.700 2.700-2.700 2.700"/>', stop: '<rect class="f" x="6.500" y="6.500" width="11" height="11"/>', clock: '<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>',
   remote: '<rect x="7" y="2.500" width="10" height="19" rx="2.500"/><circle cx="12" cy="8.500" r="2.300"/><path d="M10.500 15h.010M13.500 15h.010M10.500 18h.010M13.500 18h.010"/>',
+  keys: '<rect x="2.500" y="5.500" width="19" height="13" rx="2"/><path d="M6.500 9.500h.010M10 9.500h.010M14 9.500h.010M17.500 9.500h.010M6.500 12.500h.010M10 12.500h.010M14 12.500h.010M17.500 12.500h.010M8.500 15.500h7"/>',
   power: '<path d="M12 3v9"/><path d="M6.500 6.500a8 8 0 1 0 11 0"/>', lock: '<rect x="5" y="11" width="14" height="9" rx="1.500"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
   wifi: '<path d="M2.500 9.500a14 14 0 0 1 19 0M6 13a9 9 0 0 1 12 0M9.300 16.300a4 4 0 0 1 5.400 0"/><path d="M12 19.500h.010"/>',
   send: '<path d="M12 15V4M7.500 8.500 12 4l4.500 4.500"/><path d="M4 14v6h16v-6"/>', photo: '<rect x="3" y="4" width="18" height="16" rx="1.500"/><circle cx="8.500" cy="9.500" r="1.500"/><path d="m4 18 5.500-5 3.500 3 3-2.500 4.500 4"/>',
@@ -98,17 +99,21 @@ export const store = {
 };
 
 // ---- signing in again
-// Only the TV box stays signed in. On every other device, opening MyTV asks for the password: typing the address, a bookmark, a new tab,
+// The TV box stays signed in, and so does a screen that someone marked as a TV. On every other device, opening MyTV asks for the password: typing the address, a bookmark, a new tab,
 // or coming back after half an hour. Reloading, and going from one page of MyTV to another, is not opening it.
 const AWAY = 30 * 60e3;
 const mark = () => { try { return !!sessionStorage.getItem("kk.in"); } catch { return false; } };
 const wasAway = () => Date.now() - store.get("here", 0) > AWAY;
 export function stillHere() { store.set("here", Date.now()); try { sessionStorage.setItem("kk.in", "1"); } catch { /* private mode */ } }
 export const awayTooLong = () => mark() && wasAway();
+export const isTv = () => store.get("stay", false);
 export const opened = (() => {
   const inside = document.referrer.startsWith(location.origin + "/"), how = performance.getEntriesByType("navigation")[0]?.type;
   return mark() && wasAway() || !inside && (how === "navigate" || !mark());
 })();
+
+/** One of a few big choices: a picture, what it is and what it does. `to` is a page or a function. */
+export const choice = (pic, name, text, to) => h(typeof to === "string" ? "a" : "button", { className: "choice", ...(typeof to === "string" ? { href: to } : { type: "button", onclick: to }) }, icon(pic), h("span", null, h("b", null, name), h("span", { className: "small" }, text)));
 
 export function logo(c) {
   const box = h("span", { className: "logo" });

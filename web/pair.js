@@ -1,5 +1,5 @@
 // What the screen and the phone share when a phone is the remote.
-import { h, icon, ApiError, store } from "./lib.js";
+import { h, icon, choice, ApiError, store } from "./lib.js";
 
 export async function call(path, key, body, signal, more) {
   let r;
@@ -60,13 +60,13 @@ export function pinForm(done) {
 /** Everything to become the remote: choose a screen by its address when you are signed in, or type the PIN it shows. `own`: the key of this screen, which is not in the list. */
 export function waysIn(done, own) {
   const list = h("div", { className: "myscreens" }), say = h("p", { className: "small quiet", role: "status" }), or = h("b", { className: "or" });
-  const form = pinForm(done), other = h("button", { type: "button", className: "link", hidden: true, onclick: () => { chosen = null; paint(); } }, "Choose another screen");
-  let all = null, chosen = null, had = "", out = false;
+  const form = pinForm(done), other = h("button", { type: "button", className: "link", hidden: true, onclick: () => { chosen = null; guest = false; paint(); } }, "Choose another screen");
+  let all = null, chosen = null, had = "", out = false, guest = false;
   async function look() {
     if (chosen || out) return;
-    const now = await call("near", own).catch(e => { if (e.status === 401) { out = true; paint(); } return null; });
+    const now = await call("near", own).catch(e => { if (e.status === 401) { out = true; paint(); } else form.hidden = false; return null; });
     if (!now || chosen || JSON.stringify(now) === had) return;
-    had = JSON.stringify(now); all = now;
+    had = JSON.stringify(now); all = now; form.hidden = false;
     paint();
   }
   function paint() {
@@ -79,8 +79,10 @@ export function waysIn(done, own) {
       return;
     }
     if (out) {
-      list.replaceChildren(h("p", { className: "quiet" }, "Sign in to choose your TV or computer from a list."), h("a", { className: "btn big", href: "./?to=remote" }, "Sign in"));
-      or.textContent = "No account? Open the remote on the TV and type its PIN";
+      form.hidden = !guest;
+      list.replaceChildren(...(guest ? [h("p", null, "Choose the remote icon on the TV or computer. Type the PIN you see there."), form]
+        : [h("p", { className: "quiet" }, "How do you want to connect?"), choice("keys", "Guest", "Type the PIN from the TV", () => { guest = true; paint(); form.querySelector("input").focus(); }), choice("lock", "Sign in", "Choose your TV or computer from a list", "./?to=remote")]));
+      other.hidden = !guest; other.textContent = "Another way to connect";
       return;
     }
     list.replaceChildren(...(all?.length ? [h("b", null, "Choose your screen"), h("div", { className: "rows" }, all.map(row))] : all ? [h("p", { className: "small quiet" }, "No screen found yet. Open MyTV on your TV or computer and sign in there. It then appears here.")] : []));
@@ -96,6 +98,7 @@ export function waysIn(done, own) {
       chosen = s; paint();
     } catch (x) { say.textContent = x.message; b.disabled = false; }
   } }, icon("remote"), h("div", null, h("b", null, s.name), h("div", { className: "small quiet clip num" }, [s.ip, s.title].filter(Boolean).join(", "))), h("span", { className: "goto" }, s.mine ? "Connect" : s.busy ? "In use" : "Show code"));
+  form.hidden = true; // until it is clear whether someone is signed in
   look();
   let seen = false;
   const again = setInterval(() => { if (list.isConnected) { seen = true; look(); } else if (seen) clearInterval(again); }, 3000);

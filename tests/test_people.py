@@ -37,6 +37,9 @@ class Screens(unittest.TestCase):
             self.assertEqual(other.post("/api/who", json={"id": mo["id"]}).status_code, 403)
             # any other device: a cookie that ends with the browser, no way in without a password, also when it says it is that screen
             self.assertNotIn("max-age", other.post("/api/login", json={"name": "Mo", "password": "geheim1"}).headers["set-cookie"].lower())
+            self.assertIn("max-age", other.post("/api/stay", json={"on": True}).headers["set-cookie"].lower())  # marked as a TV
+            self.assertNotIn("max-age", other.post("/api/stay", json={"on": False}).headers["set-cookie"].lower())
+            self.assertEqual(TestClient(app.app).post("/api/stay", json={"on": True}).status_code, 401)
             self.assertIn("max-age", tv.post("/api/who", json={"id": mo["id"]}).headers["set-cookie"].lower())
             self.assertEqual(other.post("/api/screen", json={"ask": True}).status_code, 403)
             self.assertEqual(other.post("/api/screen", json={}).json(), {"ask": False, "start": None, "open": False, "people": []})
