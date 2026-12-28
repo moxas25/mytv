@@ -345,6 +345,7 @@ What you get:
 - **Turn off** and **Restart** are in the menu on the TV. An administrator can also do it from a phone, in Settings.
 - **Wifi** is in Settings, and on the sign-in screen, so you can always get online.
 - Films go in `/srv/media/Films` and shows in `/srv/media/Shows`. Add those folders in Settings.
+- The sound leaves the box at full strength. You set how loud it is with the remote of the TV, or with the volume buttons in MyTV.
 - Anyone at the TV can turn it off and change the wifi, also without signing in.
 - Ctrl+Alt+F2 gives the ordinary Linux screen, Ctrl+Alt+F1 goes back.
 
