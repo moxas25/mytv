@@ -21,7 +21,7 @@ from fastapi import Body, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from . import __version__, address as home_name, artwork, box, db, ff, flags, intro, iptv, metadata, mover, nudge, opensubs, pair, recorder, scanner, share, storage, streaming
+from . import __version__, address as home_name, artwork, box, combine, db, ff, flags, intro, iptv, metadata, mover, nudge, opensubs, pair, recorder, scanner, share, storage, streaming
 
 log = logging.getLogger("mytv")
 WEB = Path(__file__).resolve().parent.parent / "web"
@@ -83,6 +83,8 @@ async def _box_error(_r, e):
 @app.exception_handler(artwork.ArtError)
 @app.exception_handler(opensubs.SubsError)
 @app.exception_handler(recorder.RecordError)
+@app.exception_handler(combine.CombineError)
+@app.exception_handler(iptv.SourceError)
 @app.exception_handler(mover.MoveError)
 async def _plain_error(_r, e):
     return JSONResponse({"detail": str(e)}, 422)
@@ -396,7 +398,7 @@ def delete_user(uid: int, u=Depends(admin)):
 
 # ---- library --------------------------------------------------------------
 
-CARD = """SELECT i.id,i.kind,i.title,i.year,i.season,i.episode,i.duration,i.parent_id,i.rating,i.added,i.genres,
+CARD = """SELECT i.id,i.kind,i.title,i.year,i.season,i.episode,i.duration,i.parent_id,i.rating,i.added,i.genres,i.place,
   COALESCE(i.own_poster,i.poster,'')!='' AS poster, COALESCE(i.own_backdrop,i.backdrop,'')!='' AS backdrop, i.pv, s.pv AS show_pv,
   (i.thumb IS NOT NULL AND i.thumb!='') AS thumb, (i.logo IS NOT NULL AND i.logo!='') AS logo, s.title AS show_title,
   COALESCE(s.own_backdrop,s.backdrop,'')!='' AS show_backdrop,
@@ -480,6 +482,13 @@ def _by_genre(u) -> list[dict]:
     return [{"name": n, "items": cards("WHERE i.kind IN ('movie','show') AND i.genres LIKE '[%' AND EXISTS(SELECT 1 FROM json_each(i.genres) WHERE value=:g) ORDER BY RANDOM() LIMIT 24", u, g=n)} for n in names]
 
 
+def _by_place(u) -> list[dict]:
+    """A row for each category: the folders that films and shows are in."""
+    rows = db.all("SELECT MIN(place) place, COUNT(*) n FROM items WHERE kind IN ('movie','show') AND place!='' GROUP BY place COLLATE NOCASE HAVING n>1 ORDER BY n DESC LIMIT 10")
+    return [{"name": r["place"].split("/")[-1], "place": r["place"], "items": cards("WHERE i.kind IN ('movie','show') AND i.place=:p COLLATE NOCASE ORDER BY i.title COLLATE NOCASE LIMIT 24", u, p=r["place"])}
+            for r in sorted(rows, key=lambda r: r["place"].lower())]
+
+
 @app.get("/api/home")
 def home(u=Depends(user)):
     cont = _continue(u)
@@ -493,7 +502,7 @@ def home(u=Depends(user)):
     on_now = favs + [c for c in recent if c["id"] not in {f["id"] for f in favs}]
     if not on_now:
         on_now = _channels(u, limit=12)
-    return {"continue": cont, "new": new, "channels": on_now, "banner": _banner(u), "genres": _by_genre(u),
+    return {"continue": cont, "new": new, "channels": on_now, "banner": _banner(u), "genres": _by_genre(u), "places": _by_place(u),
             "movies": cards("WHERE i.kind='movie' ORDER BY i.added DESC, i.id DESC LIMIT 24", u),
             "shows": cards("WHERE i.kind='show' ORDER BY (SELECT MAX(added) FROM items e WHERE e.parent_id=i.id) DESC LIMIT 24", u),
             "recordings": cards("WHERE i.kind='recording' ORDER BY i.added DESC LIMIT 24", u),
@@ -1379,7 +1388,7 @@ def settings(_=Depends(admin)):
     libs = db.all("SELECT l.*, (SELECT COUNT(*) FROM items i WHERE i.library_id=l.id AND i.kind!='show') count FROM libraries l WHERE kind IN ('movies','shows') ORDER BY id")
     for lib in libs:
         lib["missing"] = not (storage.online[lib["path"]] if lib["path"] in storage.online else storage.there(lib["path"]))
-    pls = db.all("SELECT id,name,type,url,username,epg_url,user_agent,refreshed,status,error,channel_count,programme_count,max_streams,told_streams FROM playlists ORDER BY id")
+    pls = db.all("SELECT id,name,type,url,username,epg_url,user_agent,refreshed,status,error,channel_count,programme_count,max_streams,told_streams,(SELECT COUNT(*) FROM playlist_parts x WHERE x.playlist_id=playlists.id) parts FROM playlists ORDER BY id")
     for p in pls:  # addresses often contain the login
         p["url"] = "Uploaded file" if p["url"].startswith("file:") else re.sub(r"((?:username|password|token|key)=)[^&]+", r"\1•••", p["url"], flags=re.I)
     enc = ff.best_encoder()
@@ -1541,6 +1550,42 @@ def playlist_name(pid: int, name: str = Body(embed=True), _=Depends(admin)):
     return {"ok": True}
 
 
+@app.get("/api/playlists/{pid}")
+def about_playlist(pid: int, _=Depends(admin)):
+    return combine.about(pid)
+
+
+@app.post("/api/playlists/{pid}/guide")
+def playlist_guide(pid: int, epg_url: str = Body(embed=True), _=Depends(admin)):
+    if epg_url.strip() and not epg_url.strip().startswith(("http://", "https://")):
+        bad("The address of the TV guide must start with http:// or https://")
+    db.run("UPDATE playlists SET epg_url=? WHERE id=?", epg_url.strip(), pid)
+    iptv.refresh_soon(pid)
+    return {"ok": True}
+
+
+@app.post("/api/playlists/{pid}/merge")
+def merge_playlists(pid: int, others: list[int] = Body(embed=True, max_length=200), _=Depends(admin)):
+    return combine.merge(pid, others)
+
+
+@app.post("/api/playlists/{pid}/parts")
+def add_to_playlist(pid: int, name: str = Body(""), content: str = Body(""), url: str = Body(""), _=Depends(admin)):
+    """A file or an address: its channels go into this list, except the ones that are already there."""
+    return combine.add(pid, name, content, url)
+
+
+@app.post("/api/playlists/{pid}/parts/{part}/split")
+def split_playlist(pid: int, part: int, _=Depends(admin)):
+    return {"id": combine.split(pid, part)}
+
+
+@app.delete("/api/playlists/{pid}/parts/{part}")
+def take_out_of_playlist(pid: int, part: int, _=Depends(admin)):
+    combine.take_out(pid, part)
+    return {"ok": True}
+
+
 @app.post("/api/playlists/{pid}/streams")
 def playlist_streams(pid: int, max_streams: int = Body(embed=True), _=Depends(admin)):
     """0 = what the provider says."""
@@ -1550,9 +1595,8 @@ def playlist_streams(pid: int, max_streams: int = Body(embed=True), _=Depends(ad
 
 @app.delete("/api/playlists/{pid}")
 def remove_playlist(pid: int, _=Depends(admin)):
-    url = db.val("SELECT url FROM playlists WHERE id=?", pid) or ""
-    if url.startswith("file:"):
-        (db.PLAYLISTS / Path(url[5:]).name).unlink(missing_ok=True)
+    for r in db.all("SELECT url FROM playlists WHERE id=? UNION ALL SELECT url FROM playlist_parts WHERE playlist_id=?", pid, pid):
+        combine.forget(r["url"])
     db.run("DELETE FROM playlists WHERE id=?", pid)
     return {"ok": True}
 
@@ -1698,6 +1742,27 @@ async def remote_look(request: Request, v: int = -1, here: bool = False):
 @app.post("/api/remote/send")
 async def remote_send(request: Request, todo: list = Body(embed=True)):
     pair.send(request.headers.get(REMOTE), todo)
+
+
+def _watcher(request: Request) -> dict:
+    """Who is signed in on the screen that a phone controls. The phone sees the channels of that person."""
+    s, _p = pair.phone(request.headers.get(REMOTE))
+    return db.one("SELECT * FROM users WHERE id=?", s.uid) if s.uid and s.here() else bad("Sign in on the TV first.", 409)
+
+
+@app.get("/api/remote/channels")
+async def remote_channels(request: Request, group: str | None = None, q: str | None = None, fav: bool = False, folder: int | None = None, offset: int = 0):
+    u = _watcher(request)
+    rows = await asyncio.to_thread(_channels, u, group, q, fav, offset=max(0, offset), limit=60, folder=folder)
+    return [{k: c[k] for k in ("id", "name", "grp", "logo", "flag", "now", "next")} for c in rows]
+
+
+@app.get("/api/remote/lists")
+async def remote_lists(request: Request):
+    """To choose from: the folders and categories of the channels."""
+    u = _watcher(request)
+    folders, groups, favs = await asyncio.gather(asyncio.to_thread(flags.folders), asyncio.to_thread(flags.categories, None), asyncio.to_thread(db.val, "SELECT COUNT(*) FROM channel_favs WHERE user_id=?", u["id"]))
+    return {"folders": [{"id": f["id"], "name": f["name"], "count": f["count"]} for f in folders], "groups": [{"name": g["name"], "count": g["count"]} for g in groups if g["name"]], "favs": favs}
 
 
 @app.post("/api/remote/leave")

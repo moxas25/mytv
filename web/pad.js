@@ -1,5 +1,5 @@
 // The phone as a remote: the page with the buttons.
-import { h, icon, api, hms, toast, opened, isTv } from "./lib.js";
+import { h, icon, api, channelQuery, clock, endless, flag, hms, logo, store, toast, opened, isTv } from "./lib.js";
 import "./theme.js";
 import { call, join, paired, poll, waysIn } from "./pair.js";
 
@@ -43,6 +43,7 @@ function key(name, look, what, { cls = "", hold = false } = {}) {
 }
 const arrow = (dir, pic, name) => key(name, icon(pic), { do: "key", v: `Arrow${dir}` }, { cls: `at-${dir.toLowerCase()}`, hold: true });
 const small = (pic, label, what, o) => key(label, [icon(pic), h("span", null, label)], what, { ...o, cls: "word" });
+const plain = (pic, label, fn) => h("button", { type: "button", className: "pk word", onclick: () => { navigator.vibrate?.(8); fn(); } }, icon(pic), h("span", null, label)); // for what opens something on the phone
 const ten = (pic, name, v) => key(name, [icon(pic), h("span", { className: "ten num" }, "10")], { do: "play", v }, { hold: true });
 
 const dot = h("i"), where = h("b", { className: "clip" }), title = h("div", { className: "wide clip" }), sub = h("div", { className: "small quiet clip" });
@@ -74,13 +75,14 @@ const playing = key("Play or pause", icon("play"), { do: "play", v: "toggle" }, 
 const back10 = ten("rew", "Back 10 seconds", "back10"), fwd10 = ten("fwd", "Forward 10 seconds", "fwd10"), next = key("Next episode", icon("next"), { do: "play", v: "next" });
 const chUp = key("Channel up", [h("span", null, "Ch"), icon("up")], { do: "play", v: "up" }, { cls: "ch" }), chDown = key("Channel down", [h("span", null, "Ch"), icon("down")], { do: "play", v: "down" }, { cls: "ch" });
 const mute = key("Sound on or off", icon("sound"), { do: "play", v: "mute" }), softer = key("Softer", icon("minus"), { do: "play", v: "softer" }, { hold: true }), louder = key("Louder", icon("plus"), { do: "play", v: "louder" }, { hold: true });
-const media = h("div", { className: "media" }, back10, chDown, playing, fwd10, chUp, next), volume = h("div", { className: "volume" }, softer, mute, louder);
+const chans = plain("list", "Channels", () => openList());
+const media = h("div", { className: "media" }, back10, chDown, playing, fwd10, chUp, next, chans), volume = h("div", { className: "volume" }, softer, mute, louder);
 const mini = small("mini", "Minimize", { do: "play", v: "mini" }), full = small("full", "Full screen", { do: "play", v: "full" }), low = h("div", { className: "low" }, volume, mini, full);
 const pad = h("div", { className: "pad" },
   h("header", null, h("div", { className: "whereto" }, dot, where), h("button", { type: "button", className: "btn", onclick: () => { call("leave", link.key, {}).catch(() => {}); ended(""); } }, "Disconnect")),
   h("section", { className: "on" }, title, sub, line), type,
   h("div", { className: "ring" }, arrow("Up", "up", "Up"), arrow("Left", "left", "Left"), arrow("Right", "right", "Right"), arrow("Down", "down", "Down"), key("OK", "OK", { do: "key", v: "Enter" }, { cls: "ok wide" })),
-  h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), small("live", "Live TV", { do: "go", v: "live" }), keys),
+  h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), plain("live", "Live TV", () => { if (!S.play?.live) send({ do: "go", v: "live" }); openList(); }), keys),
   media, low);
 
 function paint() {
@@ -93,6 +95,7 @@ function paint() {
   if (p?.long) { bar.max = p.long; to.textContent = hms(p.long); }
   media.classList.toggle("off", !p); volume.classList.toggle("off", !p);
   for (const b of [...media.children, ...volume.children]) b.disabled = !p;
+  chans.hidden = !p?.live; markHere();
   back10.hidden = fwd10.hidden = !!p?.live; chUp.hidden = chDown.hidden = !p?.live; next.hidden = !!p?.live; next.disabled = !p?.next;
   playing.replaceChildren(icon(p && !p.paused ? "pause" : "play"));
   mute.replaceChildren(icon(p?.muted ? "mute" : "sound"));
@@ -125,6 +128,56 @@ function tick() {
   bar.value = now; from.textContent = hms(now); fill();
 }
 setInterval(tick, 500);
+
+// ---- the channels, to scroll through on the phone
+
+const pickList = h("select", { "aria-label": "Which channels", onchange: () => { store.set("padlist", pickList.value); load(); } });
+const find = h("input", { type: "search", placeholder: "Find a channel", "aria-label": "Find a channel", autocomplete: "off", oninput: () => { clearTimeout(find.t); find.t = setTimeout(load, 250); } });
+const rows = h("div", { className: "chrows" }), said = h("p", { className: "quiet", role: "status" }), scroll = h("div", { className: "chscroll" }, rows, said);
+const sheet = h("div", { className: "chsheet", hidden: true, role: "dialog", "aria-label": "Channels" },
+  h("header", null, h("h1", null, "Channels"), h("button", { type: "button", className: "btn", onclick: () => closeList() }, "Close")), h("div", { className: "chpick" }, pickList, find), scroll);
+let run = 0, stopMore = null, asked = 0;
+const markHere = () => { const on = S.play?.live ? S.play.ch : asked; for (const r of rows.children) { r.classList.toggle("here", +r.dataset.id === on); r.setAttribute("aria-current", String(+r.dataset.id === on)); } };
+
+async function openList() {
+  if (!link) return;
+  sheet.hidden = false;
+  if (!guarded) { guarded = true; history.pushState({ stay: 1 }, ""); } // swiping back closes the list
+  said.textContent = "";
+  try {
+    const l = await call("lists", link.key), want = store.get("padlist", "");
+    pickList.replaceChildren(...[h("option", { value: "" }, `All channels (${l.folders.reduce((n, f) => n + f.count, 0)})`), l.favs > 0 && h("option", { value: "*" }, `Favourites (${l.favs})`),
+      l.folders.length > 1 && h("optgroup", { label: "Folders" }, l.folders.map(f => h("option", { value: `f:${f.id}` }, `${f.name} (${f.count})`))),
+      l.groups.length > 1 && h("optgroup", { label: "Categories" }, l.groups.map(g => h("option", { value: `g:${g.name}` }, `${g.name} (${g.count})`)))].filter(Boolean));
+    pickList.value = want;
+    if (pickList.selectedIndex < 0) pickList.value = "";
+    await load();
+    rows.querySelector(".here")?.scrollIntoView({ block: "center" });
+  } catch (e) { rows.replaceChildren(); said.textContent = e.message; }
+}
+function closeList() { sheet.hidden = true; run++; stopMore?.(); stopMore = null; find.blur(); }
+
+async function load() {
+  const mine = ++run;
+  let n = 0;
+  stopMore?.(); stopMore = null;
+  const next = async () => {
+    const part = await call(`channels?${channelQuery(pickList.value)}&q=${encodeURIComponent(find.value)}&offset=${n}`, link.key);
+    if (mine !== run) return false;
+    if (!n) { rows.replaceChildren(); scroll.scrollTop = 0; }
+    n += part.length;
+    rows.append(...part.map(row)); markHere();
+    return part.length === 60;
+  };
+  let more = false;
+  try { more = await next(); } catch (e) { if (mine === run) { rows.replaceChildren(); said.textContent = e.message; } return; }
+  if (mine !== run) return;
+  said.textContent = n ? "" : find.value ? "No channel with this name." : "No channels here yet.";
+  if (more) stopMore = endless(rows, next, scroll);
+}
+const row = c => h("button", { type: "button", className: "chan", "data-id": c.id, onclick: () => { navigator.vibrate?.(8); asked = c.id; find.blur(); send({ do: "channel", v: c.id, list: pickList.value }); if (!S.play?.live) markHere(); } },
+  logo(c), h("span", { className: "txt" }, h("span", { className: "pn clip" }, flag(c.flag), c.name), h("span", { className: "nx clip num" }, c.now ? c.now.title : c.next ? `${clock(c.next.start)} ${c.next.title}` : c.grp)),
+  c.now && h("i", { className: "elapsed", style: { width: `${Math.min(100, (Date.now() / 1000 - c.now.start) / (c.now.stop - c.now.start) * 100)}%` } }));
 
 // ---- hearing what the screen shows
 
@@ -160,10 +213,10 @@ window.addEventListener("online", () => { if (link) listen(); });
 // Swiping back by accident does not leave the remote: that takes a second time.
 let guarded = false;
 document.addEventListener("pointerdown", () => { if (!guarded && link) { guarded = true; history.pushState({ stay: 1 }, ""); } }, true);
-window.addEventListener("popstate", () => { if (!guarded) return; guarded = false; if (link) toast("Go back once more to leave. You stay connected."); });
+window.addEventListener("popstate", () => { if (!guarded) return; guarded = false; if (!sheet.hidden) return closeList(); if (link) toast("Go back once more to leave. You stay connected."); });
 
 function ended(why = "The connection with the screen has ended.") {
-  link = null; queue.length = 0; ear?.abort();
+  link = null; queue.length = 0; ear?.abort(); closeList();
   paired.set(null);
   ask(why);
 }
@@ -173,7 +226,7 @@ function ask(why) {
 }
 function begin() {
   link = paired.get(); S = {}; here = true;
-  main.replaceChildren(pad);
+  main.replaceChildren(pad, sheet);
   paint(); listen();
 }
 

@@ -18,6 +18,7 @@ import { applyTheme, themePanel } from "./theme.js";
 import { addressPanel, pill, showAddress as drawAddress } from "./address.js";
 import { face, pickFace, whoPage } from "./who.js";
 import { paired } from "./pair.js";
+import { editList } from "./sources.js";
 import { openRemote, phoneSized, remoteBtn, resumeRemote, setRemoteTv } from "./remote.js";
 import { tvScreen, powerMenu, wifiMenu, boxSettings } from "./box.js";
 import { sharePage, openShared, closeViewer } from "./share.js";
@@ -300,6 +301,7 @@ async function home() {
     shelf("Recorded", d.recordings, { still: true, resume: true }, "#/recordings"), shelf("Your favourites", d.favs),
     d.collections?.some(c => c.count) && h("section", null, shelfRow("Collections", h("div", { className: "shelf" }, d.collections.filter(c => c.count).map(collectionCard)), h("a", { href: "#/library?show=collections" }, "See all"))),
     d.movies.length > 0 && d.shows.length > 0 && [shelf("Films", d.movies, {}, "#/movies"), shelf("Shows", d.shows, {}, "#/shows")],
+    d.places.map(g => shelf(g.name, g.items, {}, `#/library?in=${encodeURIComponent(g.place)}`)),
     d.genres.map(g => shelf(g.name, g.items, {}, `#/library?genre=${encodeURIComponent(g.name)}`)),
     !live && !d.continue.length && !d.movies.length && !d.shows.length && !d.recordings.length && h("p", { className: "quiet" }, "Still reading your folders and playlists. Titles appear here as they are found."));
 }
@@ -310,28 +312,53 @@ async function home() {
 async function library(only) {
   const KINDS = [["all", "All"], ["movie", "Films"], ["show", "Shows"], ["watchlist", "Watchlist"], ["collections", "Collections"]];
   const asked = new URLSearchParams(location.hash.split("?")[1] || "");
-  let kind = only || asked.get("show") || store.get("kind", "all"), genre = asked.get("genre") || "";
-  if (genre) kind = "all";
+  let kind = only || asked.get("show") || store.get("kind", "all"), genre = asked.get("genre") || "", dir = asked.get("in") || ""; // dir: the category someone is in, Animated/Anime
+  if (genre || dir) kind = "all";
   const sort = store.get("sort", "added"), [all, mine, sets] = await Promise.all([api(`browse/all?sort=${sort}`), api("watchlist"), api("collections")]);
   if (!all.length) return h("div", { className: "empty" }, h("h1", null, "Films & shows"), h("p", null, "Add a folder with films or shows and they show up here."),
     me.is_admin && h("button", { className: "btn main", type: "button", onclick: () => addLibrary() }, icon("folder"), "Add a folder"));
   const grid = h("div", { className: "wall" }), none = h("p", { className: "quiet" });
-  const tabs = h("div", { className: "tabs" }, KINDS.map(([v, l]) => h("button", { type: "button", "data-v": v, onclick: () => { kind = v; store.set("kind", v); history.replaceState(null, "", "#/library"); paint(); } }, l)));
+  const tabs = h("div", { className: "tabs" }, KINDS.map(([v, l]) => h("button", { type: "button", "data-v": v, onclick: () => { kind = v; store.set("kind", v); keep(); paint(); } }, l)));
   const add = h("button", { type: "button", className: "btn", onclick: () => newCollection(null, id => { location.hash = `#/collection/${id}`; }) }, icon("plus"), "New collection");
   const order = h("select", { "aria-label": "Sort by", onchange: () => { store.set("sort", order.value); route().then(() => main.querySelector("[aria-label='Sort by']")?.focus()); } },
     [["added", "Newest first"], ["title", "By title"], ["year", "By year"], ["rating", "By rating"]].map(([v, l]) => h("option", { value: v, selected: v === sort }, l)));
   const genres = [...new Set(all.flatMap(c => c.genres))].sort();
   const pickGenre = h("select", { "aria-label": "Genre", hidden: !genres.length, onchange: () => { genre = pickGenre.value; paint(); } }, h("option", { value: "" }, "All genres"), genres.map(g => h("option", { value: g, selected: g === genre }, g)));
+  // Categories are the folders on the disk. Every step down gets its own row: All, Animated, Marvel, and under it All in Animated, Anime, Cartoon.
+  const low = s => (s || "").toLowerCase(), inside = (c, d) => !d || low(c.place) === low(d) || low(c.place).startsWith(low(d) + "/");
+  const cats = h("div", { className: "cats", role: "group", "aria-label": "Categories" });
+  const keep = () => history.replaceState(null, "", "#/library" + (dir ? `?in=${encodeURIComponent(dir)}` : ""));
+  function paintCats(list) {
+    const at = document.activeElement?.dataset?.cat, rows = [];
+    if (dir && !list.some(c => inside(c, dir))) { dir = ""; keep(); }
+    const steps = dir ? dir.split("/") : [];
+    for (let n = 0; n <= steps.length; n++) {
+      const up = steps.slice(0, n).join("/"), here = list.filter(c => inside(c, up)), subs = new Map();
+      for (const c of here) {
+        const name = (c.place || "").split("/")[n];
+        if (!name) continue;
+        const s = subs.get(low(name)) || { name, count: 0 };
+        s.count++; subs.set(low(name), s);
+      }
+      if (!subs.size) break;
+      const chip = (label, to, count, on) => h("button", { type: "button", className: "cat", "data-cat": `${n}:${low(to)}`, "aria-pressed": String(on), onclick: () => { dir = to; keep(); paint(); } }, label, h("span", { className: "num" }, count));
+      rows.push(h("div", null, chip(n ? `All in ${steps[n - 1]}` : "All", up, here.length, steps.length === n), [...subs.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map(s => chip(s.name, up ? `${up}/${s.name}` : s.name, s.count, low(steps[n]) === low(s.name)))));
+    }
+    cats.replaceChildren(...rows);
+    if (at) [...cats.querySelectorAll(".cat")].find(b => b.dataset.cat === at)?.focus({ preventScroll: true });
+  }
   function paint() {
     const lists = ["watchlist", "collections"].includes(kind);
-    const list = kind === "collections" ? sets : kind === "watchlist" ? mine : all.filter(c => (kind === "all" || c.kind === kind) && (!genre || c.genres.includes(genre)));
-    order.hidden = lists; pickGenre.hidden = lists || !genres.length; add.hidden = kind !== "collections";
+    const ofKind = c => kind === "all" || c.kind === kind;
+    if (!lists) paintCats(all.filter(ofKind));
+    const list = kind === "collections" ? sets : kind === "watchlist" ? mine : all.filter(c => ofKind(c) && inside(c, dir) && (!genre || c.genres.includes(genre)));
+    cats.hidden = lists; order.hidden = lists; pickGenre.hidden = lists || !genres.length; add.hidden = kind !== "collections";
     tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.v === kind)));
     grid.replaceChildren(...list.map(c => kind === "collections" ? collectionCard(c) : card(c)));
     none.textContent = list.length ? "" : kind === "watchlist" ? "Your watchlist is empty. Open a film or show and choose Watchlist to keep it here." : kind === "collections" ? "No collections yet. Put films and shows together that belong together. Only you see them." : genre ? "Nothing with this genre." : kind === "movie" ? "No films yet." : "No shows yet.";
   }
   paint();
-  return h("div", null, h("div", { className: "head full" }, h("h1", null, "Films & shows"), tabs, pickGenre, order, add), grid, none);
+  return h("div", null, h("div", { className: "head full" }, h("h1", null, "Films & shows"), tabs, pickGenre, order, add), cats, grid, none);
 }
 
 async function title(id) {
@@ -619,8 +646,9 @@ async function settings() {
   const src = h("section", { className: "panel" }, h("div", { className: "sec" }, h("h2", null, "Live TV")),
     h("div", { className: "rows" }, s.playlists.map(p => {
       const info = rows[p.id] = h("div", { className: "small" });
-      return h("div", { className: "row" }, icon("live"), h("div", null, h("b", null, p.name), h("div", { className: "small quiet" }, p.url), info),
+      return h("div", { className: "row" }, icon("live"), h("div", null, h("b", null, p.name), h("div", { className: "small quiet" }, p.url + (p.parts ? ` and ${p.parts} more` : "")), info),
         h("label", { className: "streams small" }, "Streams at once", streamPick(p)),
+        h("button", { className: "btn", type: "button", onclick: () => editList(p.id, route) }, icon("edit"), "Edit"),
         h("button", { className: "btn", type: "button", onclick: async () => { await api(`playlists/${p.id}/refresh`, {}); tick(); } }, "Refresh"),
         del(`Remove ${p.name}`, () => confirmBox(`Remove ${p.name}?`, "Its channels, guide and favourites go away. Your subscription does not change.", "Remove source", async () => { await api(`playlists/${p.id}`, undefined, "DELETE"); route(); })));
     })), h("div", { className: "add" }, h("button", { className: "btn", type: "button", onclick: () => addPlaylist() }, icon("plus"), "Add IPTV")),
@@ -797,14 +825,16 @@ document.addEventListener("keydown", e => {
   if (rail && scope === document && nowhere && d[0] < 0) { e.preventDefault(); return nav.querySelector("[aria-current]")?.focus(); }
   const own = x => (d[1] && x.closest(".findkeys")) || x.closest("dialog, nav, main"), row = d[0] && from.closest(".shelf");
   const a = nowhere ? { left: 0, right: 0, top: 0, bottom: 0 } : (from.closest(".chan") || from).getBoundingClientRect();
-  const wideA = !nowhere && from.closest(".row")?.getBoundingClientRect() || a;
+  const wideA = !nowhere && from.closest(".row, .cats > div")?.getBoundingClientRect() || a;
   const all = [...(row || scope).querySelectorAll(FOCUS)].filter(x => x !== from && x.offsetParent);
+  const line = !nowhere && d[0] && from.closest(".cats > div"); // left and right stay in a row of categories
   const nearest = list => {
     let best = null, score = Infinity;
     for (const x of list) {
+      if (line && list === mine && !line.contains(x)) continue;
       const b = (x.matches(".cover") ? x.parentElement : x).getBoundingClientRect();
       const ahead = d[0] > 0 ? b.left - a.right : d[0] < 0 ? a.left - b.right : d[1] > 0 ? b.top - a.bottom : a.top - b.bottom;
-      const wideB = x.closest(".row")?.getBoundingClientRect() || b; // up and down, a whole line counts, not only the button at its end
+      const wideB = x.closest(".row, .cats > div")?.getBoundingClientRect() || b; // up and down, a whole line counts, not only the button at its end
       if (rail && d[0] < 0 && list === mine && (b.bottom <= a.top || b.top >= a.bottom)) continue; // nothing beside it: to the menu
       if (ahead < -4 || (!b.width && !b.height)) continue;
       const off = d[0] ? Math.max(0, b.top - a.bottom, a.top - b.bottom) * 6 + Math.abs(b.top - a.top) * .5 : Math.max(0, wideB.left - wideA.right, wideA.left - wideB.right) * 3 + Math.abs(b.left - a.left) * (wideB === b ? .3 : .02);

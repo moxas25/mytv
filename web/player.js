@@ -45,7 +45,7 @@ export const grow = () => { if (P?.mini) location.hash = P.live ? `#/channel/${P
 export function nowPlaying() {
   if (!P) return null;
   const v = P.video, long = P.live ? 0 : P.duration();
-  return { id: `${P.kind}${P.item?.id ?? P.channelId ?? ""}`, live: P.live, title: P.titleEl.textContent, sub: P.subEl.textContent, paused: v.paused, muted: v.muted, vol: Math.round(v.volume * 20) / 20, next: !!P.item?.next, mini: !!P.mini, long: Math.round(long), pos: long ? Math.round(P.pending || P.now()) : 0 };
+  return { id: `${P.kind}${P.item?.id ?? P.channelId ?? ""}`, live: P.live, title: P.titleEl.textContent, sub: P.subEl.textContent, ch: P.channelId, paused: v.paused, muted: v.muted, vol: Math.round(v.volume * 20) / 20, next: !!P.item?.next, mini: !!P.mini, long: Math.round(long), pos: long ? Math.round(P.pending || P.now()) : 0 };
 }
 export function playerDo(what, v) {
   if (!P) return;
@@ -650,14 +650,15 @@ class Player {
       else document.activeElement.blur();
     } else if (this.asking && !["Escape", "Backspace"].includes(e.key)) { this.asking.querySelector("button").focus(); e.preventDefault(); return e.stopPropagation(); }
     if (remote() && !this.menu && !this.side) {
-      // With a remote: down (or OK on a channel) goes to the buttons, left and right walk along them, up goes back to the picture.
+      // With a remote: down goes to the buttons, left and right walk along them, up goes back to the picture. On a channel OK, left and right go there too.
+      // The phone has its own buttons for the channels, so there every arrow goes to the buttons. Up and down of a real remote change the channel.
       const buttons = [...root.querySelectorAll(".bar2 .ctl .ib")].filter(x => x.offsetParent && !x.disabled), at = hidden ? -1 : buttons.indexOf(document.activeElement);
       const go = x => { e.preventDefault(); e.stopPropagation(); x ? x.focus() : document.activeElement.blur(); this.showUi(); };
       if (at >= 0) {
         if (e.key === "ArrowLeft") return go(buttons[Math.max(0, at - 1)]);
         if (e.key === "ArrowRight") return go(buttons[Math.min(buttons.length - 1, at + 1)]);
         if (["ArrowUp", "ArrowDown", "Escape", "Backspace"].includes(e.key)) return go(null);
-      } else if (e.key === (this.live ? "Enter" : "ArrowDown")) return go(buttons[0]);
+      } else if (this.live ? ["Enter", "ArrowLeft", "ArrowRight"].includes(e.key) || (!e.isTrusted && ["ArrowUp", "ArrowDown"].includes(e.key)) : e.key === "ArrowDown") return go(buttons[0]);
       else if (hidden) document.activeElement?.blur?.();
     }
     const act = {

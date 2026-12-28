@@ -42,8 +42,13 @@ def existing(lib: dict, title: str) -> tuple[int | None, str | None]:
     if not show:
         return None, None
     path = db.val("SELECT path FROM items WHERE parent_id=? LIMIT 1", show["id"])
-    parts = Path(path).relative_to(lib["path"]).parts if path else ()
-    return show["id"], parts[0] if len(parts) > 1 else None
+    info = scanner.parse_episode(Path(path).relative_to(lib["path"])) if path else None
+    if not info or not info["dir"]:
+        return show["id"], None
+    parts = info["dir"]
+    if info["loose"] and scanner._name(parts[-1]) != scanner._same(show["title"]):
+        parts = (*parts, share.safe_name(show["title"] + ".x")[:-2])  # loose files in a category: give the show its own folder there
+    return show["id"], "/".join(parts)
 
 
 def target(lib: dict, ext: str, title: str, year=None, season=None, episode=None, name="") -> Path:
@@ -132,7 +137,7 @@ def _settle(item, lib, dst: Path, info):
     st = dst.stat()
     parent = None
     if lib["kind"] == "shows":
-        parent = existing(lib, info["title"])[0] or scanner.show_id(lib, dst.relative_to(lib["path"]), {"show": info["title"], "year": info["year"]})
+        parent = existing(lib, info["title"])[0] or scanner.show_id(lib, {"show": info["title"], "year": info["year"], "dir": dst.relative_to(lib["path"]).parts[:-2]})
     with db.tx() as c:
         c.execute("DELETE FROM items WHERE path=? AND id!=?", (str(dst), item["id"]))  # in case a scan was faster
         c.execute("UPDATE items SET library_id=?,kind=?,parent_id=?,title=?,year=?,season=?,episode=?,path=?,size=?,mtime=?,added=?,meta_state=0 WHERE id=?",

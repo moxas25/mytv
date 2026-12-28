@@ -118,6 +118,14 @@ Settings, **Add a folder**. Use one folder for films and another for shows. Name
     Films/Night Train (2021).mkv
     Shows/De Polder/Season 1/De Polder S01E02.mkv
 
+Folders above that become **categories**, as many as you like:
+
+    Films/Marvel/Iron Man 3 (2013).mkv                           Marvel
+    Shows/Animated/Anime/Gurren Lagann/Gurren Lagann Episode 1.mkv   Animated, Anime
+    Shows/Animated/Cartoon/Korra/Season 1/Korra S01E01.mkv           Animated, Cartoon
+
+You choose them at the top of **Films & shows**, and categories with more than one title get a row on Home. A folder with the same name in films and in shows is one category. You can move files to another folder whenever you like: MyTV finds them again and keeps what everyone watched. Press **Look for new files** in Settings to see it right away.
+
 **Films & shows** has everything together, with a filter for films, shows and genre. The big picture on Home shows titles from your own collection that you have not watched yet. With a free TMDB key (Settings, **Posters and descriptions**) you get real posters, large pictures, descriptions and genres; without one, MyTV uses a frame from the video.
 
 Subtitles next to a video are picked up when the name starts the same: `Night Train (2021).nl.srt`. New files are found every half hour, or with **Look for new files**.
@@ -140,6 +148,16 @@ Settings, **Add IPTV**. Use what your provider gave you:
 - **Xtream login**: server address, username and password. The guide comes along.
 
 You can enter another XMLTV guide address if the provider has none. Channels and guide refresh twice a day. MyTV contains no channels; use a subscription or playlist that you may watch.
+
+### Edit and merge lists
+
+Press **Edit** next to a list in Settings:
+
+- **Add more channels**: choose one or more M3U files, or an address. MyTV checks every channel and skips the ones that are already in the list.
+- **Merge other lists into this one**: tick the lists. You see how many of their channels are already there. Double channels go away, and favourites, reminders and recordings stay.
+- **What is in it** shows what you put together. You can make a part a separate list again, or take it out.
+
+Two channels are double when their address is the same, also when their names differ. A subscription with a login stays a separate list, because it has its own number of streams at once.
 
 Two people on the same channel share one connection to the provider. Two people on different channels use two.
 
@@ -266,12 +284,13 @@ On a phone, MyTV starts with a choice: **Watch here** or **Use as remote**.
 
 Guests don't need an account, but they don't see the list. They choose **Use as remote**, then **Guest**, and type a PIN. To show that PIN, choose the remote in the top right corner of the TV or computer (in TV mode with only arrow keys, it is under your name in the menu) and let them type it, or scan the code with the camera of the phone.
 
-Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and forward, and channel up and down. When a film plays, you can drag the time bar. When the TV asks for text, for example in Search, you type it on your phone.
+Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and forward, and channel up and down. During live TV, the arrows move along the buttons on the screen. When a film plays, you can drag the time bar. When the TV asks for text, for example in Search, you type it on your phone.
 
 - **One screen only.** A code belongs to the screen that shows it. It works once and for 10 minutes, so you never control someone else's TV by accident. More phones can control the same screen: choose the remote again, then **Another phone**.
 - **Guests only when you want it.** Someone without an account can't see your screens or make a code appear. They need the code that you open on the TV. A phone can do everything that the person signed in on that screen can do, like any other remote.
 - **It stays connected.** Lock your phone, close the page, restart MyTV or the computer: choose **Use as remote** again and it goes on. Only **Disconnect**, on the phone or on the screen, ends it. A phone that was not used for 30 days is forgotten.
 - **Lost it anyway?** You never need the TV itself to get back: choose your screen on the phone again. A guest without an account needs a new code from the TV. A screen that has a working remote at that moment does not show a code when someone else asks.
+- **Channels** (or **Live TV**) shows the channel list on the phone, with what is on now. Scroll, choose a category or your favourites, and tap a channel: the TV switches while the list stays open. **Ch** up and down go on in the list you chose from.
 - **Keyboard** opens the keyboard of your phone. What you type goes into the field that is selected on the screen, for example your name and password. When there is no field, it searches.
 - **Minimize** and **Full screen** are at the bottom. **Full screen** turns it on and off, and stays on when you go back to Home. A browser only allows this after a real key press on the computer. When the browser runs on the Windows computer that MyTV runs on, MyTV presses a key there for you. On another computer, it goes full screen at the first click or key there.
 

@@ -55,7 +55,7 @@ def guess(name: str) -> str | None:
 
 
 # For a query with "channels c": the flag a channel shows.
-OF_CHANNEL = "COALESCE((SELECT flag FROM group_flags WHERE grp=c.grp),(SELECT flag FROM playlists WHERE id=c.playlist_id))"
+OF_CHANNEL = "COALESCE((SELECT flag FROM group_flags WHERE grp=c.grp),(SELECT flag FROM playlist_parts WHERE id=c.part),(SELECT flag FROM playlists WHERE id=c.playlist_id))"
 
 
 def folders() -> list[dict]:

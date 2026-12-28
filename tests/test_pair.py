@@ -63,6 +63,8 @@ class Pair(unittest.IsolatedAsyncioTestCase):
     async def test_only_the_buttons(self):
         for bad in ({"do": "key", "v": "F5"}, {"do": "go", "v": "settings"}, {"do": "go", "v": ["home"]}, {"do": "seek", "v": -1}, {"do": "seek", "v": True}, {"do": "text", "v": "a"}, {"do": "joined", "v": "x"}, "Enter", None, {"do": "text", "v": "a" * 2001, "id": 1}):
             self.assertIsNone(pair.clean(bad), bad)
+        self.assertEqual(pair.clean({"do": "channel", "v": 7, "list": "g:News", "x": 1}), {"do": "channel", "v": 7, "list": "g:News"})
+        self.assertEqual([pair.clean({"do": "channel", "v": v}) for v in ("7", -1, True, 1.5)], [None] * 4)
         self.assertEqual((pair.clean({"do": "type", "v": 1}), pair.clean({"do": "type", "v": "x"})), ({"do": "type", "v": 1}, None))
         self.assertEqual(pair.clean({"do": "text", "v": "Kort", "id": 3, "more": 1}), {"do": "text", "v": "Kort", "id": 3})
 

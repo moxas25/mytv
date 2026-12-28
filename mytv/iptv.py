@@ -276,23 +276,36 @@ def refresh(pid: int):
         if not pl:
             return
         _status(pid, "Reading channels")
-        channels, guides, skipped = (_from_xtream if pl["type"] == "xtream" else _from_m3u)(pl)
-        if not channels:
-            raise SourceError("This playlist only has films and series, no live channels." if skipped
-                              else "There are no channels in this playlist.")
-        _store_channels(pid, channels)
+        parts = db.all("SELECT * FROM playlist_parts WHERE playlist_id=? ORDER BY pos,id", pid)
+        sources, guides, note = [], [], None
+        for src in (pl, *parts):
+            part = 0 if src is pl else src["id"]
+            try:
+                channels, found, skipped = (_from_xtream if src.get("type") == "xtream" else _from_m3u)(src)
+                if not channels:
+                    raise SourceError("This playlist only has films and series, no live channels." if skipped
+                                      else "There are no channels in this playlist.")
+            except SourceError as e:
+                if not parts:
+                    raise
+                sources.append((part, None))  # what it had stays, the others go on
+                note = f"{src['name']}: {e} Its channels stay as they were."
+                continue
+            sources.append((part, channels))
+            own = [u.strip() for u in (src["epg_url"] or "").split(",") if u.strip()]
+            guides += [(u, src["user_agent"]) for u in own or found]
+        if all(c is None for _, c in sources):
+            raise SourceError(note)
+        _store_channels(pid, sources)
         base, user, pw = pl["url"], pl["username"], pl["password"]
         if pl["type"] == "m3u":  # most m3u addresses hold the same login as an Xtream server
             q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(base).query))
             user, pw = q.get("username"), q.get("password")
         if user and pw:
             db.run("UPDATE playlists SET told_streams=? WHERE id=?", _told_streams(xtream_base(base), user, pw, pl["user_agent"]), pid)
-        if pl["epg_url"]:
-            guides = [u.strip() for u in pl["epg_url"].split(",") if u.strip()]
-        note = None
         if guides:
             _status(pid, "Reading the TV guide")
-            note = _store_guide(pid, guides, pl["user_agent"])
+            note = _store_guide(pid, list(dict.fromkeys(guides))) or note
         db.run("UPDATE playlists SET refreshed=? WHERE id=?", int(time.time()), pid)
         _status(pid, "ok", note)
     except SourceError as e:
@@ -304,31 +317,78 @@ def refresh(pid: int):
         lock.release()
 
 
-def _store_channels(pid, channels):
-    counts: dict[str, int] = {}
-    keys = []
+def address(url: str) -> str:
+    """Two channels with the same address are the same channel, whatever their names are."""
+    p = urllib.parse.urlsplit(url.strip())
+    return urllib.parse.urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path.rstrip("/"), p.query, ""))
+
+
+def _replace(c, old: int, new: int):
+    """A double channel goes away: what people kept of it now belongs to the one that stays."""
+    for table in ("channel_favs", "reminders"):
+        c.execute(f"UPDATE OR IGNORE {table} SET channel_id=? WHERE channel_id=?", (new, old))
+    c.execute("INSERT INTO channel_recent SELECT user_id,?,watched FROM channel_recent WHERE channel_id=? "
+              "ON CONFLICT(user_id,channel_id) DO UPDATE SET watched=MAX(watched,excluded.watched)", (new, old))
+    for table in ("recordings", "series"):
+        c.execute(f"UPDATE {table} SET channel_id=? WHERE channel_id=?", (new, old))
+
+
+def _drop_doubles(c, pid: int) -> int:
+    """Keeps the first of every address. Returns how many went away."""
+    first, gone = {}, 0
+    for r in c.execute("SELECT id,url FROM channels WHERE playlist_id=? ORDER BY position,id", (pid,)).fetchall():
+        a = address(r["url"])
+        if a in first:
+            _replace(c, r["id"], first[a])
+            c.execute("DELETE FROM channels WHERE id=?", (r["id"],))
+            gone += 1
+        else:
+            first[a] = r["id"]
+    return gone
+
+
+def _store_channels(pid, sources) -> int:
+    """`sources`: [(part, its channels, or None to leave them as they are)]. Returns how many were double."""
+    keys, pos = set(), 0
     with db.tx() as c:
-        old = {r["key"]: r["url"] for r in c.execute("SELECT key,url FROM channels WHERE playlist_id=?", (pid,))}
-        for pos, ch in enumerate(channels):
-            key = ch.get("key") or f"{ch['tvg_id']}|{ch['name'].lower()}"
-            counts[key] = counts.get(key, 0) + 1
-            if counts[key] > 1:
-                key += f"#{counts[key]}"
-            keys.append(key)
-            c.execute("INSERT INTO channels(playlist_id,key,name,position,number,grp,logo,tvg_id,url,headers) VALUES(?,?,?,?,?,?,?,?,?,?) "
-                      "ON CONFLICT(playlist_id,key) DO UPDATE SET name=excluded.name, position=excluded.position, number=excluded.number,"
-                      "grp=excluded.grp, logo=excluded.logo, tvg_id=excluded.tvg_id, headers=excluded.headers,"
-                      "probe=CASE WHEN url=excluded.url THEN probe END, url=excluded.url",
-                      (pid, key, ch["name"], pos, ch["number"], ch["grp"] or "Other", ch["logo"], ch["tvg_id"], ch["url"], json.dumps(ch["headers"])))
-        for gone in set(old) - set(keys):
-            c.execute("DELETE FROM channels WHERE playlist_id=? AND key=?", (pid, gone))
-        c.execute("UPDATE playlists SET channel_count=? WHERE id=?", (len(channels), pid))
+        for part, channels in sources:
+            if channels is None:
+                for r in c.execute("SELECT id,key FROM channels WHERE playlist_id=? AND part=? ORDER BY position", (pid, part)).fetchall():
+                    c.execute("UPDATE channels SET position=? WHERE id=?", (pos, r["id"]))
+                    keys.add(r["key"])
+                    pos += 1
+                continue
+            counts: dict[str, int] = {}
+            for ch in channels:
+                key = ch.get("key") or f"{ch['tvg_id']}|{ch['name'].lower()}"
+                counts[key] = counts.get(key, 0) + 1
+                if counts[key] > 1:
+                    key += f"#{counts[key]}"
+                if part:
+                    key = f"p{part}:{key}"
+                keys.add(key)
+                c.execute("INSERT INTO channels(playlist_id,part,key,name,position,number,grp,logo,tvg_id,url,headers) VALUES(?,?,?,?,?,?,?,?,?,?,?) "
+                          "ON CONFLICT(playlist_id,key) DO UPDATE SET name=excluded.name, position=excluded.position, number=excluded.number,"
+                          "grp=excluded.grp, logo=excluded.logo, tvg_id=excluded.tvg_id, headers=excluded.headers,"
+                          "probe=CASE WHEN url=excluded.url THEN probe END, url=excluded.url",
+                          (pid, part, key, ch["name"], pos, ch["number"], ch["grp"] or "Other", ch["logo"], ch["tvg_id"], ch["url"], json.dumps(ch["headers"])))
+                pos += 1
+        now = {address(r["url"]): r["id"] for r in c.execute("SELECT id,key,url FROM channels WHERE playlist_id=? ORDER BY position DESC", (pid,)).fetchall() if r["key"] in keys}
+        for r in c.execute("SELECT id,key,url FROM channels WHERE playlist_id=?", (pid,)).fetchall():
+            if r["key"] not in keys:  # gone from the list, or only its name changed
+                if (new := now.get(address(r["url"]))):
+                    _replace(c, r["id"], new)
+                c.execute("DELETE FROM channels WHERE id=?", (r["id"],))
+        double = _drop_doubles(c, pid)
+        c.execute("UPDATE playlists SET channel_count=(SELECT COUNT(*) FROM channels WHERE playlist_id=playlists.id) WHERE id=?", (pid,))
+    return double
 
 
-def _store_guide(pid, guides, ua) -> str | None:
+def _store_guide(pid, guides) -> str | None:
+    """`guides`: [(address, user agent)]"""
     channels = db.all("SELECT id,name,tvg_id FROM channels WHERE playlist_id=?", pid)
     links, rows, problem = {}, [], None
-    for url in guides:
+    for url, ua in guides:
         path = None
         try:
             path = _download(url, ua, "TV guide")

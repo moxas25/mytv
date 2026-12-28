@@ -50,6 +50,9 @@ CREATE TABLE IF NOT EXISTS playlists(
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, type TEXT NOT NULL,   -- m3u | xtream
   url TEXT NOT NULL, username TEXT, password TEXT, epg_url TEXT, user_agent TEXT,
   refreshed INTEGER, status TEXT, error TEXT, channel_count INTEGER DEFAULT 0, programme_count INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS playlist_parts(         -- other lists that were put into a playlist, so it can be refreshed as a whole
+  id INTEGER PRIMARY KEY AUTOINCREMENT, playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
+  pos INTEGER NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL, epg_url TEXT, user_agent TEXT, flag TEXT);
 CREATE TABLE IF NOT EXISTS channels(
   id INTEGER PRIMARY KEY, playlist_id INTEGER NOT NULL REFERENCES playlists(id) ON DELETE CASCADE,
   key TEXT NOT NULL, name TEXT NOT NULL, position INTEGER NOT NULL, number TEXT, grp TEXT,
@@ -204,6 +207,10 @@ def init():
         run("ALTER TABLE items ADD COLUMN own_poster TEXT")
         run("ALTER TABLE items ADD COLUMN own_backdrop TEXT")
         run("ALTER TABLE items ADD COLUMN pv INTEGER NOT NULL DEFAULT 0")  # goes up when a picture changes, so browsers fetch it again
+    if "place" not in {r["name"] for r in all("PRAGMA table_info(items)")}:  # added in 2.15
+        run("ALTER TABLE items ADD COLUMN place TEXT")  # the folders above a film or show, as categories: Animated/Anime
+    if "part" not in {r["name"] for r in all("PRAGMA table_info(channels)")}:  # added in 2.16
+        run("ALTER TABLE channels ADD COLUMN part INTEGER NOT NULL DEFAULT 0")  # which of the playlist_parts it came from, 0: the list itself
     if "flag" not in {r["name"] for r in all("PRAGMA table_info(playlists)")}:  # added in 1.4
         run("ALTER TABLE playlists ADD COLUMN flag TEXT")
     if "intro_state" not in {r["name"] for r in all("PRAGMA table_info(items)")}:  # added in 2.1

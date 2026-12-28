@@ -265,6 +265,9 @@ def clean(what) -> dict | None:
         return {"do": do, "v": v}
     if do == "seek" and isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v < 1e6:
         return {"do": do, "v": v}
+    if do == "channel" and isinstance(v, int) and not isinstance(v, bool) and 0 < v < 2**53:
+        part = what.get("list")
+        return {"do": do, "v": v, "list": part if isinstance(part, str) and len(part) <= 300 else ""}
     if do in ("text", "done") and isinstance(v, str) and len(v) <= 2000 and isinstance(what.get("id"), int):
         return {"do": do, "v": v, "id": what["id"]}
     return None

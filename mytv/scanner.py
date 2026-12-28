@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 from . import db, ff, metadata
@@ -22,6 +23,7 @@ SE = re.compile(r"(?<![a-z0-9])s(\d{1,2})[ ._-]*e(\d{1,3})(?:[ ._-]*e?\d{1,3}(?!
 XE = re.compile(r"(?<!\d)(\d{1,2})x(\d{2,3})(?!\d)")
 SEASON_DIR = re.compile(r"^(?:season|seizoen|saison|staffel|series|s)[ ._-]*(\d{1,2})$", re.I)
 SPECIALS = re.compile(r"^(specials?|season 0+)$", re.I)
+PACK = re.compile(r"^(.*?\w.*?)[ ._(-]+(?:s|season|seizoen|saison|staffel)[ ._-]?(\d{1,2})(?![\de])", re.I)
 YEAR = re.compile(r"(?<!\d)((?:19|20)\d{2})(?!\d|p)")
 
 
@@ -45,41 +47,129 @@ def parse_title(name: str) -> tuple[str, int | None]:
     return title, year
 
 
+def _same(s: str) -> str:
+    """For comparing names: only the words."""
+    return " ".join(re.findall(r"\w+", _clean(s).lower()))
+
+
+def _name(folder: str) -> str:
+    return _same(parse_title(folder)[0])
+
+
+def _season_of(folder: str) -> int | None:
+    m = SEASON_DIR.match(folder.strip())
+    return int(m[1]) if m else 0 if SPECIALS.match(folder.strip()) else None
+
+
+def _find_show(folders: list[str], before: str) -> tuple[int, str | None, int | None]:
+    """Which of the folders is the show? The ones above it are categories: Animated/Anime/Naruto/Season 1.
+    Gives how many folders lead to the show and include it, its name when that is not the name of the folder, and the season."""
+    end, name, season = len(folders), None, None
+    while end and (SE.search(folders[end - 1]) or XE.search(folders[end - 1])):
+        end -= 1  # a folder for just this episode
+    for i in range(end - 1, -1, -1):
+        season = _season_of(folders[i])
+        if season is not None:
+            end = i
+            break
+        if m := PACK.match(folders[i]):  # "Naruto Season 2", in a folder Naruto or in a category
+            season = int(m[2])
+            if i and _name(folders[i - 1]) == _name(m[1]):
+                end = i
+            else:
+                end, name = i + 1, m[1]
+            break
+    if name or not end:
+        return end, name, season
+    text = f" {_same(before)} "
+    for i in range(end, 0, -1):  # the deepest folder whose name is in the name of the file, so Show/Some arc/Show - 01 is right too
+        if (n := _name(folders[i - 1])) and f" {n} " in text:
+            return i, None, season
+    return end, None, season
+
+
+def _episode_name(stem: str, title: str) -> str:
+    """Names of downloads often end in words that say nothing, sometimes cut off: "Episode 3 English Dubb"."""
+    title = re.sub(r"(?:^|\s+)(?:english|eng)\s+(?:dub|sub)\w*$", "", title, flags=re.I)
+    if stem.lower().startswith("watch "):
+        title = re.sub(r"(?:^|\s+)english(?:\s+d\w{0,5})?$", "", title, flags=re.I)
+        title = re.sub(r"(?:^|\s+)onl(?:i|in|ine)?(?:\s.*)?$", "", title, flags=re.I)
+    return title.strip(" -()")
+
+
 def parse_episode(rel: Path) -> dict | None:
-    """Show name, season and episode from a path relative to the library folder."""
+    """Show name, season and episode from a path relative to the library folder. `dir` is the folder of the show, `place` the categories
+    it is in, and `loose` says that the file is right in `dir`, without a season folder."""
     stem = rel.stem
     folders = list(rel.parts[:-1])
-    season_from_dir = None
-    if folders:
-        m = SEASON_DIR.match(folders[-1].strip())
-        if m:
-            season_from_dir = int(m[1])
-        elif SPECIALS.match(folders[-1].strip()):
-            season_from_dir = 0
     m = SE.search(stem) or XE.search(stem)
     if m:
-        season, ep = int(m[1]), int(m[2])
+        numbers = int(m[1]), int(m[2])
         before, after = stem[:m.start()], stem[m.end():]
+        n, name, _ = _find_show(folders, before)
     else:
+        in_season = any(_season_of(f) is not None or PACK.match(f) for f in folders)
         m = re.search(r"(?:^|[ ._-])(?:e|ep|episode|aflevering|afl)[ ._-]*(\d{1,3})(?!\d)", stem, re.I) \
-            or (re.search(r"^\s*(\d{1,3})(?![\dp])", stem) if season_from_dir is not None else None) \
+            or (re.search(r"^\s*(\d{1,3})(?![\dp])", stem) if in_season else None) \
             or (re.search(r" - (\d{1,3})(?![\dp])", stem))
         if not m:
             return None
-        season, ep = season_from_dir if season_from_dir is not None else 1, int(m[1])
         before, after = stem[:m.start()], stem[m.end():]
-    show_dirs = [f for f in folders if not SEASON_DIR.match(f.strip()) and not SPECIALS.match(f.strip())]
-    show, year = parse_title(show_dirs[0]) if show_dirs else parse_title(before)
+        n, name, season = _find_show(folders, before)
+        if s := re.search(r"(?:^|[ ._-])(?:season|seizoen|saison|staffel)[ ._-]*(\d{1,2})(?!\d)", before, re.I):
+            before = before[:s.start()]
+            season = int(s[1]) if season is None else season
+        numbers = 1 if season is None else season, int(m[1])
+    show, year = parse_title(name or (folders[n - 1] if n else before))
     if not show:
         return None
     after = _clean(after)
     t = TAGS.search(after)
-    title = (after[:t.start()] if t else after).strip(" -()")
-    return {"show": show, "year": year, "season": season, "episode": ep, "title": title}
+    title = _episode_name(stem, (after[:t.start()] if t else after).strip(" -()"))
+    return {"show": show, "year": year, "season": numbers[0], "episode": numbers[1], "title": title,
+            "dir": tuple(folders[:n]), "place": tuple(folders[:max(n - 1, 0)]), "loose": n == len(folders) and not name, "before": before}
+
+
+def parse_episodes(rels: list[Path]) -> dict[Path, dict | None]:
+    """All files of a library together, because a folder that holds other shows is a category, also for the loose files in it."""
+    out = {rel: parse_episode(rel) for rel in rels}
+    above = {i["place"][:n] for i in out.values() if i for n in range(1, len(i["place"]) + 1)}
+    for i in out.values():
+        if i and i["loose"] and i["dir"] in above:
+            show, year = parse_title(i["before"])
+            if show:
+                i.update(show=show, year=year, place=i["dir"], dir=())
+    return out
+
+
+def film_place(rel: Path, title: str, alone: bool) -> tuple[tuple, bool]:
+    """The categories of a film, and whether it has a folder of its own, which is not a category."""
+    folders = rel.parts[:-1]
+    if not folders:
+        return (), False
+    name, year = parse_title(folders[-1])
+    a, b = _same(name), _same(title)
+    own = a == b or a.startswith(b + " ") or (alone and bool(year or TAGS.search(_clean(folders[-1]))))
+    return folders[:-1] if own else folders, own
+
+
+def _before_2_15(rel: Path) -> tuple[str, str] | None:
+    """How a file was read until 2.15: the first folder was always the show. To tell what may be sorted again."""
+    stem, folders = rel.stem, rel.parts[:-1]
+    in_season = bool(folders) and _season_of(folders[-1]) is not None
+    m = SE.search(stem) or XE.search(stem) or re.search(r"(?:^|[ ._-])(?:e|ep|episode|aflevering|afl)[ ._-]*(\d{1,3})(?!\d)", stem, re.I) \
+        or (re.search(r"^\s*(\d{1,3})(?![\dp])", stem) if in_season else None) or re.search(r" - (\d{1,3})(?![\dp])", stem)
+    if not m:
+        return None
+    shows = [f for f in folders if _season_of(f) is None]
+    after = _clean(stem[m.end():])
+    t = TAGS.search(after)
+    return parse_title(shows[0] if shows else stem[:m.start()])[0], (after[:t.start()] if t else after).strip(" -()")
 
 
 # ---- scan -----------------------------------------------------------------
 
+SORTED = "2"  # goes up when files that are already known should be read again by their name
 _lock = threading.Lock()
 state = {"scanning": False, "text": "", "done": 0, "total": 0}
 
@@ -93,10 +183,11 @@ def _walk(root: str, trouble=None):
                 yield p
 
 
-def _local_image(folder: Path, stem: str | None, kind: str) -> str | None:
+def _local_image(folder: Path, stem: str | None, kind: str, shared: bool = False) -> str | None:
+    """`shared`: other films are in this folder too, so only a picture with the name of this one counts."""
     names = {"poster": ["poster", "folder", "cover"], "backdrop": ["fanart", "backdrop", "background"]}[kind]
     if stem:
-        names = [f"{stem}-{n}" for n in names] + ([stem] if kind == "poster" else []) + names
+        names = [f"{stem}-{n}" for n in names] + ([stem] if kind == "poster" else []) + ([] if shared else names)
     for n in names:
         for ext in (".jpg", ".jpeg", ".png", ".webp"):
             p = folder / (n + ext)
@@ -105,12 +196,12 @@ def _local_image(folder: Path, stem: str | None, kind: str) -> str | None:
     return None
 
 
-def show_id(lib, rel: Path, info: dict) -> int:
+def show_id(lib, info: dict) -> int:
     row = db.one("SELECT id FROM items WHERE library_id=? AND kind='show' AND path=?", lib["id"],
                  f"show:{lib['id']}:{info['show'].lower()}")
     if row:
         return row["id"]
-    folder = Path(lib["path"]) / rel.parts[0] if len(rel.parts) > 1 else None
+    folder = Path(lib["path"], *info["dir"]) if info.get("dir") else None
     poster = _local_image(folder, None, "poster") if folder else None
     backdrop = _local_image(folder, None, "backdrop") if folder else None
     return db.run("INSERT INTO items(library_id,kind,title,year,path,poster,backdrop,added) VALUES(?,?,?,?,?,?,?,?)",
@@ -130,6 +221,19 @@ def _scan_library(lib):
     if not files and known and not os.listdir(root):
         return  # looks like an unplugged drive; keep the library and everyone's progress
     state.update(text=f"Reading {lib['name']}", done=0, total=len(files))
+    shows = lib["kind"] == "shows"
+    rels = {p: p.relative_to(root) for p in files}
+    infos = parse_episodes(list(rels.values())) if shows else {}
+    beside = Counter(p.parent for p in files)
+    here = {str(p) for p in files}
+    again = shows and db.setting(f"sorted:{lib['id']}") != SORTED  # the rules for names changed since last time
+    gone = {} if trouble else {(os.path.basename(k), r["size"]): r for k, r in known.items() if k not in here}  # gone, or put in another folder
+
+    def put(iid: int, info: dict):
+        """This episode belongs to another show, or has another number."""
+        db.run("UPDATE items SET parent_id=?,title=?,season=?,episode=?,meta_state=0,intro_state=NULL,intro_start=NULL,intro_end=NULL WHERE id=?",
+               show_id(lib, info), info["title"] or f"Episode {info['episode']}", info["season"], info["episode"], iid)
+
     for i, p in enumerate(files):
         state["done"] = i + 1
         if i % 25 == 0 and not db.val("SELECT 1 FROM libraries WHERE id=?", lib["id"]):
@@ -140,7 +244,21 @@ def _scan_library(lib):
             st = p.stat()
         except OSError:
             continue
+        rel = rels[p]
+        info = infos.get(rel)
+        if not old and (was := gone.get((p.name, st.st_size))) and abs((was["mtime"] or 0) - st.st_mtime) < 2 and was["path"] in known \
+                and not os.path.exists(was["path"]) and (info or not shows) and not db.val("SELECT 1 FROM items WHERE path=?", path):
+            known.pop(was["path"])  # the same file in another folder: keep what everyone watched of it
+            db.run("UPDATE items SET path=? WHERE id=?", path, was["id"])
+            if shows:
+                put(was["id"], info)
+            continue
         if old and old["size"] == st.st_size and abs((old["mtime"] or 0) - st.st_mtime) < 2:
+            if again and info and (was := _before_2_15(rel)):
+                now = db.one("SELECT i.title,s.path AS show FROM items i JOIN items s ON s.id=i.parent_id WHERE i.id=?", old["id"])
+                key = f"show:{lib['id']}:"
+                if now and now["show"] == key + was[0].lower() and (now["show"] != key + info["show"].lower() or (was[1] == now["title"] != info["title"])):
+                    put(old["id"], info)
             continue
         if not old and db.val("SELECT 1 FROM items WHERE path=?", path):
             continue  # just moved here
@@ -154,25 +272,23 @@ def _scan_library(lib):
             db.run("UPDATE items SET size=?,mtime=?,duration=?,probe=?,thumb=NULL WHERE id=?", st.st_size, st.st_mtime,
                    probe["duration"], json.dumps(probe), old["id"])
             continue
-        rel = p.relative_to(root)
         base = (path, st.st_size, st.st_mtime, probe["duration"], json.dumps(probe), int(time.time()))
-        if lib["kind"] == "shows":
-            info = parse_episode(rel)
+        if shows:
             if not info:
                 log.info("No season or episode number in: %s", path)
                 continue
             db.run("INSERT INTO items(library_id,kind,parent_id,title,season,episode,path,size,mtime,duration,probe,added)"
-                   " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", lib["id"], "episode", show_id(lib, rel, info),
+                   " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", lib["id"], "episode", show_id(lib, info),
                    info["title"] or f"Episode {info['episode']}", info["season"], info["episode"], *base)
         else:
             title, year = parse_title(p.stem)
-            if not year and len(rel.parts) > 1:
+            own = film_place(rel, title, beside[p.parent] == 1)[1]
+            if not year and own:
                 t2, y2 = parse_title(p.parent.name)
                 if y2:
                     title, year = t2, y2
-            own_folder = len(rel.parts) > 1
-            poster = _local_image(p.parent, p.stem, "poster") if own_folder else None
-            backdrop = _local_image(p.parent, p.stem, "backdrop") if own_folder else None
+            poster = _local_image(p.parent, p.stem, "poster", not own) if len(rel.parts) > 1 else None
+            backdrop = _local_image(p.parent, p.stem, "backdrop", not own) if len(rel.parts) > 1 else None
             db.run("INSERT INTO items(library_id,kind,title,year,poster,backdrop,path,size,mtime,duration,probe,added)"
                    " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)", lib["id"], "movie", title, year, poster, backdrop, *base)
     if trouble or not os.path.isdir(root) or (known and not os.listdir(root)):
@@ -182,6 +298,25 @@ def _scan_library(lib):
         db.run("DELETE FROM items WHERE id=?", gone["id"])
     db.run("DELETE FROM items WHERE kind='show' AND library_id=? AND id NOT IN "
            "(SELECT parent_id FROM items WHERE parent_id IS NOT NULL)", lib["id"])
+    _places(lib, rels, infos, beside)
+    db.set_setting(f"sorted:{lib['id']}", SORTED)
+
+
+def _places(lib, rels: dict, infos: dict, beside: Counter):
+    """The categories: the folders above a show or a film."""
+    by_path = {str(p): p for p in rels}
+    found: dict[int, Counter] = {}
+    for r in db.all("SELECT id,parent_id,title,path FROM items WHERE library_id=? AND kind!='show'", lib["id"]):
+        if not (p := by_path.get(r["path"])):
+            continue
+        if lib["kind"] == "shows":
+            place = info["place"] if (info := infos.get(rels[p])) else ()
+        else:
+            place = film_place(rels[p], r["title"], beside[p.parent] == 1)[0]
+        found.setdefault(r["parent_id"] or r["id"], Counter())["/".join(place)] += 1
+    for r in db.all("SELECT id,place FROM items WHERE library_id=? AND kind!='episode'", lib["id"]):
+        if r["id"] in found and (place := found[r["id"]].most_common(1)[0][0]) != (r["place"] or ""):
+            db.run("UPDATE items SET place=? WHERE id=?", place, r["id"])
 
 
 def _thumbs():

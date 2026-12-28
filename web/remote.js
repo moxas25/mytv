@@ -1,10 +1,10 @@
 // This screen, controlled from a phone: the button in the corner, the code, and carrying out what the phone presses.
-import { h, icon, store, toast, ui } from "./lib.js";
+import { h, icon, api, channelQuery, store, toast, ui } from "./lib.js";
 import { awake } from "./idle.js";
 import { qr } from "./share.js";
 import { call, poll, waysIn } from "./pair.js";
 import { setPhoned, toField, typing } from "./keys.js";
-import { grow, nowPlaying, playerDo } from "./player.js";
+import { grow, nowPlaying, playerDo, zap } from "./player.js";
 import { goFull, isFull, leaveFull, setNudge, waitsForClick } from "./full.js";
 
 const page = Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -185,6 +185,15 @@ function act(w) {
     return void goFull();
   }
   if (w.do === "play" || w.do === "seek") return playerDo(w.do === "seek" ? "seek" : w.v, w.v);
+  if (w.do === "channel") {
+    const p = nowPlaying();
+    document.querySelectorAll("dialog[open]").forEach(d => d.close());
+    // so that channel up and down go on in the list that was open on the phone
+    api(`live/channels?limit=200&${channelQuery(w.list)}`).then(l => { if (l.some(c => c.id === w.v)) zap.list = l; }).catch(() => {});
+    if (p?.live && p.ch === w.v) return void (p.mini && grow());
+    if (p && !p.mini) location.replace(`#/channel/${w.v}`); else location.hash = `#/channel/${w.v}`;
+    return;
+  }
   if (w.do === "text" || w.do === "done") {
     const t = typing();
     if (t?.id !== w.id) return; // that field is gone by now

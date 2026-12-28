@@ -330,7 +330,7 @@ def play_channel(ch: dict, quality: str, force: bool, caps: dict, recording: int
         lock = _channel_locks.setdefault(ch["id"], threading.Lock())
     with lock:  # two people opening the same channel at once still means one connection
         headers = json.loads(ch["headers"] or "{}")
-        ua = db.val("SELECT user_agent FROM playlists WHERE id=?", ch["playlist_id"])
+        ua = db.val("SELECT user_agent FROM playlist_parts WHERE id=?", ch["part"]) if ch.get("part") else db.val("SELECT user_agent FROM playlists WHERE id=?", ch["playlist_id"])
         if ua:
             headers.setdefault("User-Agent", ua)
         height = QUALITIES.get(quality, 0)

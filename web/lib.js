@@ -172,6 +172,9 @@ export function endless(el, more, root = null) {
 }
 
 /** One channel with what is on now. `open` is called instead of following the link when given. */
+/** Which channels: "" is all, "*" the favourites, "f:3" a folder and "g:News" a category. */
+export const channelQuery = v => v === "*" ? "fav=true" : v.startsWith("f:") ? `folder=${+v.slice(2)}` : v.startsWith("g:") ? `group=${encodeURIComponent(v.slice(2))}` : "";
+
 export function channelRow(c, { here, open } = {}) {
   const now = Date.now() / 1000;
   const done = c.now ? Math.min(100, (now - c.now.start) / (c.now.stop - c.now.start) * 100) : 0;
