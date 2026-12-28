@@ -183,7 +183,7 @@ function tell() {
     if (Math.abs(guess - p.pos) > 1.5 || clockAt.paused !== p.paused) clockAt = { id: p.id, pos: p.pos, at: now, paused: p.paused };
     p.pos = clockAt.pos;
   }
-  const s = JSON.stringify({ play: p, typing: t && { id: t.id, label: t.label, secret: t.secret, numbers: t.numbers, live: !!t.live, text: t.secret ? "" : t.get() }, file: wanted?.what, full: isFull(), tv, click: waitsForClick(), title: document.title.replace(/ \| MyTV$/, "") });
+  const s = JSON.stringify({ play: p, typing: t && { id: t.id, label: t.label, secret: t.secret, numbers: t.numbers, live: !!t.live, asked: !!t.asked, text: t.secret ? "" : t.get() }, file: wanted?.what, full: isFull(), tv, click: waitsForClick(), title: document.title.replace(/ \| MyTV$/, "") });
   if (s === last) return;
   last = s;
   call("state", mem.key, { page, state: JSON.parse(s) }).catch(() => { last = ""; });

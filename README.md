@@ -298,7 +298,7 @@ On a phone, MyTV starts with a choice: **Watch here** or **Use as remote**.
 
 Guests don't need an account, but they don't see the list. They choose **Use as remote**, then **Guest**, and type a PIN. To show that PIN, choose the remote in the top right corner of the TV or computer (in TV mode with only arrow keys, it is under your name in the menu) and let them type it, or scan the code with the camera of the phone.
 
-Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and forward, and channel up and down. During live TV, the arrows move along the buttons on the screen. When a film plays, you can drag the time bar. When the TV asks for text, for example in Search, you type it on your phone.
+Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and forward, and channel up and down. During live TV, the arrows move along the buttons on the screen. When a film plays, you can drag the time bar. Press **OK** on a text field, and you can type it on your phone.
 
 - **One screen only.** A code belongs to the screen that shows it. It works once and for 10 minutes, so you never control someone else's TV by accident. More phones can control the same screen: choose the remote again, then **Another phone**.
 - **Guests only when you want it.** Someone without an account can't see your screens or make a code appear. They need the code that you open on the TV. A phone can do everything that the person signed in on that screen can do, like any other remote.
@@ -355,9 +355,20 @@ To update, type this in the `mytv` folder on the mini PC. Films, accounts and se
         sudo bash box/install.sh
         sudo reboot
 
+### The sound is too soft
+
+1. Check the volume of the TV, and the volume in MyTV: play something and hold **+** on the phone remote.
+2. TV boxes installed before version 2.18.1 start at a very low volume. Turn the TV down first, because this gets much louder. Then update as above, or type this on the mini PC while MyTV is on the TV. It works right away and stays that way after a restart:
+
+        sudo -u mytv XDG_RUNTIME_DIR=/run/user/$(id -u mytv) wpctl set-volume @DEFAULT_AUDIO_SINK@ 100%
+
+A volume that you set with this command stays when you update MyTV. For a lower one, use for example `70%`.
+
+### Other help
+
 Forgot your MyTV password? Type `sudo mytv-password`. To see what happened after a problem: `journalctl -u mytv -u mytv-screen`.
 
-These functions are off on an ordinary computer, so nobody can shut down your PC from a phone.
+Turning off, restarting and wifi are not there on an ordinary computer, so nobody can shut down your PC from a phone.
 
 ## Good to know
 

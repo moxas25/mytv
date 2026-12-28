@@ -104,7 +104,7 @@ const media = h("div", { className: "media" }, back10, chDown, playing, fwd10, c
 const mini = small("mini", "Minimize", { do: "play", v: "mini" }), full = small("full", "Full screen", { do: "play", v: "full" }), low = h("div", { className: "low" }, volume, mini, full);
 const pad = h("div", { className: "pad" },
   h("header", null, h("div", { className: "whereto" }, dot, where), h("button", { type: "button", className: "btn", onclick: () => { call("leave", link.key, {}).catch(() => {}); ended(""); } }, "Disconnect")),
-  h("section", { className: "on" }, title, sub, line), sending, type,
+  h("div", { className: "stage" }, h("section", { className: "on" }, title, sub, line), sending, type),
   h("div", { className: "ring" }, arrow("Up", "up", "Up"), arrow("Left", "left", "Left"), arrow("Right", "right", "Right"), arrow("Down", "down", "Down"), key("OK", "OK", { do: "key", v: "Enter" }, { cls: "ok wide" })),
   h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), plain("live", "Live TV", () => { if (!S.play?.live) send({ do: "go", v: "live" }); openList(); }), keys),
   media, low);
@@ -130,7 +130,8 @@ function paint() {
   if (S.click && !clicked) toast("The browser blocks this until someone clicks or presses a key on that computer. Then it goes full screen by itself.");
   clicked = !!S.click;
   volume.style.setProperty("--vol", p && !p.muted ? p.vol : 0);
-  type.hidden = !t && !byHand;
+  type.hidden = !t?.asked && !byHand; // only after OK on a field or the Keyboard button, not for a field that the highlight passes
+  if (type.hidden && document.activeElement === box) box.blur();
   if (sending.hidden !== !S.file) sent.textContent = "";
   sending.hidden = !S.file;
   wish.textContent = S.file ? `The ${S.tv ? "TV" : "screen"} waits for ${S.file.into ? `channels for ${S.file.label}` : S.file.label}.` : "";
@@ -142,7 +143,7 @@ function paint() {
     type.querySelector("span").textContent = t.label; box.setAttribute("aria-label", t.label);
   } else if (t && document.activeElement !== box && !t.secret) box.value = t.text;
   if (!t) {
-    if (boxFor !== null) { boxFor = null; box.value = ""; byHand = false; type.hidden = true; }
+    if (boxFor !== null) { boxFor = null; box.value = ""; byHand = false; type.hidden = true; box.blur(); }
     if (!byHand) { box.value = ""; if (document.activeElement === box) box.blur(); }
     else if (!wants) { box.type = "text"; box.inputMode = "text"; box.placeholder = "Type here to search"; type.querySelector("span").textContent = "Search"; box.setAttribute("aria-label", "Search"); }
   }

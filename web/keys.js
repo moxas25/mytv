@@ -67,7 +67,7 @@ function onward(el) {
 }
 const put = (el, value) => { el.value = value; for (const n of ["input", "change"]) el.dispatchEvent(new Event(n, { bubbles: true })); };
 
-// The text that someone is typing now, so that a phone can type it too.
+// The text that someone is typing now, so that a phone can type it too. `asked`: someone pressed OK on the field, and did not just pass it.
 let field = null, fields = 0;
 export function typing() {
   if (field) return field;
@@ -103,7 +103,7 @@ function typeIn(el) {
   d.classList.add("typing");
   const paste = e => { const t = pasted(e); if (t) add(t); }; // also when no key has the focus
   document.addEventListener("paste", paste);
-  const mine = field = { id: ++fields, label: labelOf(el), secret: el.type === "password", numbers: el.type === "number" || el.inputMode === "numeric", get: () => text, set: v => { text = v.slice(0, max); show(); }, done };
+  const mine = field = { asked: true, id: ++fields, label: labelOf(el), secret: el.type === "password", numbers: el.type === "number" || el.inputMode === "numeric", get: () => text, set: v => { text = v.slice(0, max); show(); }, done };
   d.addEventListener("close", () => { document.removeEventListener("paste", paste); if (field === mine) field = null; });
   show();
   d.querySelector(".keygrid .key").focus();
