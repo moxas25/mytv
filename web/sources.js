@@ -1,5 +1,6 @@
 // Edit an IPTV list: its name and guide, other lists and files that go into it, and what is in it already.
 import { h, icon, api, toast, ui } from "./lib.js";
+import { LIST_TYPES, listName, sources } from "./pick.js";
 
 const n = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
 const told = r => r.added ? `${r.name}: ${n(r.added, "new channel")} added${r.double ? `, ${r.double} skipped because they are already here` : ""}.` : `${r.name}: nothing new, all ${r.found} are already here.`;
@@ -49,25 +50,26 @@ export async function editList(id, again) {
 
     if (l.subscription) return void body.replaceChildren(said, basics, h("p", { className: "small quiet" }, "This is a subscription with its own number of streams at once, so other lists can't be put into it."));
 
-    const file = h("input", { type: "file", multiple: true, hidden: true, accept: ".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl", onchange: () => {
+    const file = h("input", { type: "file", multiple: true, hidden: true, accept: LIST_TYPES, onchange: () => {
       const files = [...file.files];
       file.value = "";
       if (files.length) work(up, async () => {
         const out = [], wrong = [];
         for (const f of files) {
           up.lastChild.textContent = `Reading ${f.name}`;
-          try { out.push(told(await api(`playlists/${id}/parts`, { name: f.name.replace(/\.m3u8?$/i, ""), content: await f.text() }))); } catch (x) { wrong.push(x.message); }
+          try { out.push(told(await api(`playlists/${id}/parts`, { name: listName(f.name), content: await f.text() }))); } catch (x) { wrong.push(x.message); }
         }
         say(out, wrong);
       });
     } });
     const up = h("button", { type: "button", className: "btn", onclick: () => {
-      if (navigator.userActivation && !navigator.userActivation.isActive) return void (up.closest("section").querySelector(".err").textContent = "Files can't be chosen with a phone as remote. Use a mouse, or open MyTV on the device that has the file.");
+      if (navigator.userActivation && !navigator.userActivation.isActive) return void (up.closest("section").querySelector(".err").textContent = "The remote can't open this window. Send the file from the phone itself, or take it from a USB drive.");
       file.click();
-    } }, icon("plus"), "Choose files");
+    } }, icon("folder"), "This device");
     const url = h("input", { type: "url", placeholder: "Or an address: http://…", "aria-label": "Address of a list", spellcheck: false, autocapitalize: "none" });
     const add = h("section", null, h("h3", null, "Add more channels"), h("p", { className: "small quiet" }, "Choose one or more M3U files. MyTV checks every channel and skips the ones that are already in this list."),
-      h("div", { className: "addline" }, up, file, url, h("button", { type: "button", className: "btn", onclick: e => { if (!url.value.trim()) return url.focus(); work(e.currentTarget, async () => say([told(await api(`playlists/${id}/parts`, { url: url.value }))])); } }, "Add address")), err());
+      sources(d, { device: up, into: id, label: l.name, server: path => work(add.querySelector("button"), async () => say([told(await api(`playlists/${id}/parts`, { path }))])), done: r => work(add.querySelector("button"), async () => say([told(r)])) }),
+      h("div", { className: "addline" }, file, url, h("button", { type: "button", className: "btn", onclick: e => { if (!url.value.trim()) return url.focus(); work(e.currentTarget, async () => say([told(await api(`playlists/${id}/parts`, { url: url.value }))])); } }, "Add address")), err());
 
     const go = h("button", { type: "button", className: "btn main", disabled: true, onclick: () => {
       const picked = l.others.filter(o => boxes.get(o.id).checked);

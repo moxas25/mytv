@@ -42,7 +42,12 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="MyTV media server")
     ap.add_argument("--port", type=int, default=8787)
     ap.add_argument("--host", default="0.0.0.0", help="use 127.0.0.1 to allow only this computer")
+    ap.add_argument("--password", action="store_true", help="choose a new password for an account, when you forgot the old one")
     a = ap.parse_args()
+    if a.password:
+        check_data()
+        from mytv import reset
+        sys.exit(reset.main())
     os.environ["MYTV_HOST"] = a.host  # so the Share page can warn when phones can't get in
     os.environ["MYTV_RUNS_ON"] = str(a.port)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

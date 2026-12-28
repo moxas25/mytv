@@ -1433,8 +1433,8 @@ def save_settings(tmdb_key: str | None = Body(None), language: str | None = Body
 
 
 @app.get("/api/folders")
-def folders(path: str = "", _=Depends(admin)):
-    """Lets an administrator pick a folder on the server from any device."""
+def folders(path: str = "", lists: bool = False, _=Depends(admin)):
+    """Lets an administrator pick a folder on the server from any device. With `lists` also the M3U files in it."""
     if not path:  # the places to start from
         if sys.platform == "win32":
             named = {d["path"]: d["name"] for d in storage.drives()}
@@ -1445,17 +1445,19 @@ def folders(path: str = "", _=Depends(admin)):
             roots = [("/srv/media", "This TV box") if box.ON and os.path.isdir("/srv/media") else (str(Path.home()), str(Path.home()))]
             roots += [(d["path"], d["name"]) for d in storage.drives()] + ([] if box.ON else [("/", "The whole computer")])
         roots += [(n["path"], f"{n['name']} on {n['host']}") for n in storage.nas() if n["connected"]]
-        return {"path": "", "parent": None, "folders": [{"name": n, "path": r} for r, n in roots]}
+        return {"path": "", "parent": None, "folders": [{"name": n, "path": r} for r, n in roots], "files": []}
     if path.startswith(("\\\\", "/srv/nas")) and not storage.there(path, 10):
         bad("This folder can't be opened. Is the NAS on?")
     p = Path(path)
     try:
-        names = sorted((e.name for e in os.scandir(p) if e.is_dir() and not e.name.startswith((".", "$"))), key=str.lower)
+        seen = [(e.name, e.is_dir()) for e in os.scandir(p) if not e.name.startswith((".", "$"))]
+        names = sorted((n for n, d in seen if d), key=str.lower)
+        files = sorted((n for n, d in seen if not d and n.lower().endswith(iptv.LIST_FILES)), key=str.lower) if lists else []
     except OSError:
         bad("This folder can't be opened.")
     top = p.parent == p or p.parent in (storage.USB, storage.NAS) or str(p) == "/srv/media"
     return {"path": str(p), "parent": "" if top else str(p.parent),
-            "folders": [{"name": n, "path": str(p / n)} for n in names]}
+            "folders": [{"name": n, "path": str(p / n)} for n in names], "files": [{"name": n, "path": str(p / n)} for n in files]}
 
 
 @app.get("/api/storage")
@@ -1514,20 +1516,50 @@ def scan(_=Depends(admin)):
     return {"ok": True}
 
 
+def _list_file(path: str) -> str:
+    """An M3U file on this computer, for example on a USB drive. It is copied, so the drive can go away."""
+    p = Path(path)
+    if not path.lower().endswith(iptv.LIST_FILES):
+        bad("Choose an M3U file.")
+    if path.startswith(("\\\\", "/srv/nas")) and not storage.there(str(p.parent), 10):
+        bad("This file can't be opened. Is the NAS on?")
+    try:
+        if p.stat().st_size > iptv.LIST_MAX:
+            bad("This file is too big for a list of channels.")
+        raw = p.read_bytes()
+    except OSError:
+        bad("This file can't be opened. Is the drive still plugged in?")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
+def _new_file_list(name: str, content: str, epg_url: str = "", user_agent: str = "") -> int:
+    """A list from a file. A file without channels is refused right away."""
+    name = name.strip()[:80] or "Live TV"
+    channels, _guides, skipped = iptv.parse_m3u(content)
+    if not any(c["url"] for c in channels):
+        bad(f"{name} only has films and series, no live channels." if skipped else f"There are no channels in {name}. Is it an M3U file?")
+    file = f"{secrets.token_hex(8)}.m3u"
+    (db.PLAYLISTS / file).write_text(content, "utf-8")
+    pid = db.run("INSERT INTO playlists(name,type,url,epg_url,user_agent,flag) VALUES(?,'m3u',?,?,?,?)", name, "file:" + file, epg_url.strip(), user_agent.strip(), flags.guess(name)).lastrowid
+    iptv.refresh_soon(pid)
+    return pid
+
+
 @app.post("/api/playlists")
 def add_playlist(name: str = Body(""), type: str = Body(), url: str = Body(""), username: str = Body(""), password: str = Body(""),
-                 epg_url: str = Body(""), user_agent: str = Body(""), content: str = Body(""), _=Depends(admin)):
+                 epg_url: str = Body(""), user_agent: str = Body(""), content: str = Body(""), path: str = Body(""), _=Depends(admin)):
     url = url.strip()
+    if type == "m3u" and (content or path):
+        return {"id": _new_file_list(name or Path(path).stem, content or _list_file(path), epg_url, user_agent)}
     if type == "xtream":
         if not (url and username and password):
             bad("Enter the server address, username and password.")
         url = iptv.xtream_base(url)
     elif type == "m3u":
-        if content:
-            fname = f"{secrets.token_hex(8)}.m3u"
-            (db.PLAYLISTS / fname).write_text(content, "utf-8")
-            url = "file:" + fname
-        elif not url.startswith(("http://", "https://")):
+        if not url.startswith(("http://", "https://")):
             bad("Enter a playlist address that starts with http:// or https://, or choose a file.")
     else:
         bad("Choose a kind of source.")
@@ -1570,9 +1602,9 @@ def merge_playlists(pid: int, others: list[int] = Body(embed=True, max_length=20
 
 
 @app.post("/api/playlists/{pid}/parts")
-def add_to_playlist(pid: int, name: str = Body(""), content: str = Body(""), url: str = Body(""), _=Depends(admin)):
+def add_to_playlist(pid: int, name: str = Body(""), content: str = Body(""), url: str = Body(""), path: str = Body(""), _=Depends(admin)):
     """A file or an address: its channels go into this list, except the ones that are already there."""
-    return combine.add(pid, name, content, url)
+    return combine.add(pid, name or Path(path).stem, content or (_list_file(path) if path else ""), url)
 
 
 @app.post("/api/playlists/{pid}/parts/{part}/split")
@@ -1762,7 +1794,26 @@ async def remote_lists(request: Request):
     """To choose from: the folders and categories of the channels."""
     u = _watcher(request)
     folders, groups, favs = await asyncio.gather(asyncio.to_thread(flags.folders), asyncio.to_thread(flags.categories, None), asyncio.to_thread(db.val, "SELECT COUNT(*) FROM channel_favs WHERE user_id=?", u["id"]))
-    return {"folders": [{"id": f["id"], "name": f["name"], "count": f["count"]} for f in folders], "groups": [{"name": g["name"], "count": g["count"]} for g in groups if g["name"]], "favs": favs}
+    return {"folders": [{"id": f["id"], "name": f["name"], "count": f["count"]} for f in folders], "groups": [{"name": g["name"], "count": g["count"]} for g in groups if g["name"]], "favs": favs, "can_add": bool(u["is_admin"])}
+
+
+@app.post("/api/remote/playlist")
+async def remote_playlist(request: Request, name: str = Body("", max_length=200), content: str = Body(max_length=iptv.LIST_MAX), into: int | None = Body(None)):
+    """An M3U file from the phone. It counts as done by the person on the screen, so that has to be an administrator."""
+    if not _watcher(request)["is_admin"]:
+        bad("Only an administrator can add channels. Sign in as one on the TV.", 403)
+    s, p = pair.phone(request.headers.get(REMOTE))
+    if into:
+        r = await asyncio.to_thread(combine.add, into, name, content)
+    else:
+        pid = await asyncio.to_thread(_new_file_list, name, content)
+        for _ in range(60):  # until the channels are there, so that both screens can show them
+            if n := await asyncio.to_thread(db.val, "SELECT COUNT(*) FROM channels WHERE playlist_id=?", pid):
+                break
+            await asyncio.sleep(0.1)
+        r = {"name": name.strip()[:80] or "Live TV", "added": n or 0}
+    s.tell_screen({"do": "added", "into": into, "from": p["name"], "result": r})
+    return r
 
 
 @app.post("/api/remote/leave")

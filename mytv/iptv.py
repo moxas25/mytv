@@ -59,6 +59,10 @@ def _download(url: str, ua, what) -> Path:
 _ATTR = re.compile(r'([\w-]+)="([^"]*)"')
 
 
+LIST_FILES = (".m3u", ".m3u8")
+LIST_MAX = 60_000_000  # bytes; the biggest lists of providers are around 40 MB
+
+
 def parse_m3u(text: str, base: str = "") -> tuple[list[dict], list[str], int]:
     """Returns (live channels, guide addresses, number of films and series left out)."""
     lines = text.lstrip("\ufeff").splitlines()

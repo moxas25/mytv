@@ -30,10 +30,10 @@ function pickShare(found, login, done) {
 }
 
 /** Returns the panel and a function that looks again; Settings calls that every few seconds. */
-export function storagePanel({ addLibrary, changed, tvBox }) {
+export function storagePanel({ addLibrary, addLive, changed, tvBox }) {
   const rows = h("div", { className: "rows" }), add = h("div", { className: "add" });
   let last = "";
-  const use = path => h("button", { className: "btn", type: "button", onclick: () => addLibrary("movies", path) }, icon("plus"), "Add films or shows");
+  const use = path => [h("button", { className: "btn", type: "button", onclick: () => addLibrary("movies", path) }, icon("plus"), "Add films or shows"), h("button", { className: "btn", type: "button", onclick: () => addLive(path) }, icon("live"), "Add live TV")];
   const used = n => n ? `, ${n} folder${n === 1 ? "" : "s"} in use` : "";
   function paint(s) {
     const now = JSON.stringify(s, (k, v) => k === "free" ? undefined : v);

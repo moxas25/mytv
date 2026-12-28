@@ -19,6 +19,7 @@ import { addressPanel, pill, showAddress as drawAddress } from "./address.js";
 import { face, pickFace, whoPage } from "./who.js";
 import { paired } from "./pair.js";
 import { editList } from "./sources.js";
+import { LIST_TYPES, listName, pickOnServer, sources } from "./pick.js";
 import { openRemote, phoneSized, remoteBtn, resumeRemote, setRemoteTv } from "./remote.js";
 import { tvScreen, powerMenu, wifiMenu, boxSettings } from "./box.js";
 import { sharePage, openShared, closeViewer } from "./share.js";
@@ -100,6 +101,7 @@ async function route() {
   else if (remote() && document.activeElement === document.body) out.querySelector(".acts [data-first]:not(.banner *)")?.focus({ preventScroll: true });
 }
 window.addEventListener("hashchange", route);
+window.addEventListener("listadded", () => { if (!document.querySelector("dialog[open]") && ["#/settings", "#/folders", "#/live", "#/guide", "#/", ""].includes(location.hash)) route(); });
 window.addEventListener("signed-out", () => { if (me) { me = null; start(); } });
 
 let poll;
@@ -665,7 +667,7 @@ async function settings() {
       u.id !== me.id && del(`Remove ${u.name}`, () => confirmBox(`Remove ${u.name}?`, "Their favourites and what they watched go away too.", "Remove person", async () => { await api(`users/${u.id}`, undefined, "DELETE"); route(); }))))),
     h("div", { className: "add" }, h("button", { className: "btn", type: "button", onclick: addPerson }, icon("plus"), "Add a person")));
 
-  const disks = storagePanel({ addLibrary, changed: () => route(), tvBox: box });
+  const disks = storagePanel({ addLibrary, addLive: path => addPlaylist(path), changed: () => route(), tvBox: box });
   let was = null, turn = 0;
   async function tick() {
     if (++turn % 2 === 0) disks.look();
@@ -762,24 +764,37 @@ function addLibrary(kind = "movies", start = "") {
     f.parts));
 }
 
-function addPlaylist() {
+function addPlaylist(usb = "") {
   const name = h("input", { placeholder: "For example Belgium", maxLength: 80 });
   const url = h("input", { type: "url", placeholder: "http://…", spellcheck: false, autocapitalize: "none" });
-  const file = h("input", { type: "file", accept: ".m3u,.m3u8,audio/x-mpegurl,application/vnd.apple.mpegurl" });
+  let file = null, path = ""; // the file of this device, or where it is on the computer that runs MyTV
+  const chosen = h("p", { className: "chosen", role: "status" });
+  const choose = (f, p) => { file = f; path = p; chosen.replaceChildren(icon("check"), f ? f.name : p.replace(/^.*[\\/]/, "")); url.value = ""; };
+  url.addEventListener("input", () => { file = null; path = ""; chosen.replaceChildren(); });
+  const files = h("input", { type: "file", hidden: true, accept: LIST_TYPES, onchange: () => { if (files.files[0]) choose(files.files[0], ""); } });
+  const device = h("button", { type: "button", className: "btn", onclick: () => {
+    if (navigator.userActivation && !navigator.userActivation.isActive) return void toast("The remote can't open this window. Send the file from the phone itself, or take it from a USB drive.");
+    files.click();
+  } }, icon("folder"), "This device");
   const host = h("input", { placeholder: "http://server:port", spellcheck: false, autocapitalize: "none" }), user = h("input", { autocomplete: "off", autocapitalize: "none" }), pass = h("input", { type: "password", autocomplete: "off" });
   const epg = h("input", { type: "url", placeholder: "Leave empty to use the one from your provider", spellcheck: false });
-  const a = h("div", { style: { display: "grid", gap: "16px" } }, h("label", null, "Playlist address", url), h("label", null, "Or a playlist file", file));
+  const from = h("div");
+  const a = h("div", { style: { display: "grid", gap: "16px" } }, h("label", null, "Playlist address", url), h("div", { className: "listfile" }, h("b", null, "Or a playlist file"), from, files, chosen));
   const b = h("div", { hidden: true, style: { display: "grid", gap: "16px" } }, h("label", null, "Server address", host), h("label", null, "Username", user), h("label", null, "Password", pass));
   let type = "m3u";
   const tabs = h("div", { className: "tabs", style: { "justify-self": "start" } }, [["m3u", "M3U playlist"], ["xtream", "Xtream login"]].map(([v, l]) => h("button", { type: "button", "aria-pressed": String(v === type), onclick: e => {
     type = v; a.hidden = v !== "m3u"; b.hidden = v === "m3u";
     tabs.querySelectorAll("button").forEach(x => x.setAttribute("aria-pressed", String(x === e.target)));
   } }, l)));
-  dialog("Add IPTV", form("Add source", async () => {
-    const f = type === "m3u" && file.files[0];
-    await api("playlists", { type, name: name.value || (f ? f.name.replace(/\.m3u8?$/i, "") : ""), url: type === "m3u" ? url.value : host.value, username: user.value, password: pass.value, epg_url: epg.value, content: f ? await f.text() : "" });
-    ["#/settings", "#/folders"].includes(location.hash) ? route() : (location.hash = "#/settings");
+  const show = () => { ["#/settings", "#/folders"].includes(location.hash) ? route() : (location.hash = "#/settings"); };
+  const d = dialog("Add IPTV", form("Add source", async () => {
+    const f = type === "m3u" && !url.value && file, p = type === "m3u" && !url.value && path;
+    await api("playlists", { type, name: name.value || (f || p ? listName(f ? f.name : p) : ""), path: p || "", url: type === "m3u" ? url.value : host.value, username: user.value, password: pass.value, epg_url: epg.value, content: f ? await f.text() : "" });
+    show();
   }, tabs, a, b, h("label", null, "TV guide address (XMLTV)", epg), h("label", null, "Name of the folder in Live TV", name)));
+  const take = p => { choose(null, p); d.querySelector(".acts .main").focus(); };
+  from.replaceWith(sources(d, { device, server: take, label: "a list of channels", done: r => { d.close(); toast(`${r.name} added: ${r.added} channel${r.added === 1 ? "" : "s"}`); show(); } }));
+  if (usb) pickOnServer(take, usb);
 }
 
 // ---- moving around with a remote control or the arrow keys

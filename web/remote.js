@@ -3,7 +3,7 @@ import { h, icon, api, channelQuery, store, toast, ui } from "./lib.js";
 import { awake } from "./idle.js";
 import { qr } from "./share.js";
 import { call, poll, waysIn } from "./pair.js";
-import { setPhoned, toField, typing } from "./keys.js";
+import { remote, setPhoned, toField, typing } from "./keys.js";
 import { grow, nowPlaying, playerDo, zap } from "./player.js";
 import { goFull, isFull, leaveFull, setNudge, waitsForClick } from "./full.js";
 
@@ -11,11 +11,13 @@ const page = Math.random().toString(36).slice(2) + Date.now().toString(36);
 const mem = { get key() { try { return sessionStorage.getItem("kk.screen"); } catch { return this.k; } }, set key(v) { this.k = v; try { v ? sessionStorage.setItem("kk.screen", v) : sessionStorage.removeItem("kk.screen"); } catch { /* private mode */ } } };
 let phones = [], running = null, box = null, tv = false;
 export const setRemoteTv = v => { tv = v; };
+export const onTvBox = () => tv;
 
 export const phoneSized = () => matchMedia("(pointer: coarse) and (max-width: 800px), (pointer: coarse) and (max-height: 500px)").matches; // upright, or on its side
 export const remoteBtn = h("button", { type: "button", className: "phonebtn", title: "Phone as remote", "aria-label": "Phone as remote", onclick: () => openRemote() }, icon("remote"));
 const paintBtn = () => {
   remoteBtn.classList.toggle("on", !!phones.length);
+  wanted?.paint();
   remoteBtn.title = phones.length ? `Remote: ${phones.map(p => p.name).join(", ")}` : "Phone as remote";
 };
 
@@ -150,6 +152,25 @@ window.addEventListener("pageshow", e => { if (e.persisted) resumeRemote(); });
 setNudge(async key => !!mem.key && phones.length > 0 && (await call("nudge", mem.key, { key })).ok);
 window.addEventListener("fullchange", () => tell());
 
+// ---- a file from the phone
+
+let wanted = null; // the dialog that waits for one
+/** The line in a dialog that says how to send a file from the phone. While the dialog is open, the phone has a button for it. */
+export function fromPhone(d, what, done) {
+  const line = h("div", { className: "sendline" });
+  if (phoneSized()) return line;
+  const mine = { what, done, paint() {
+    if (!d.open) { if (wanted === mine) { wanted = null; tell(); } return; }
+    const who = phones.find(p => p.here) || phones[0];
+    line.hidden = !who && !remote();
+    line.replaceChildren(icon("remote"), h("p", null, who ? `Or send the file from ${who.name}. The remote on that phone has a button for it now.` : "Or send the file from your phone."), ...(who ? [] : [h("button", { type: "button", className: "btn", onclick: () => openRemote() }, "Connect a phone")]));
+  } };
+  wanted = mine;
+  d.addEventListener("close", () => queueMicrotask(mine.paint));
+  mine.paint(); tell();
+  return line;
+}
+
 // ---- telling the phones what is on
 
 let watch = 0, last = "", clockAt = null;
@@ -162,7 +183,7 @@ function tell() {
     if (Math.abs(guess - p.pos) > 1.5 || clockAt.paused !== p.paused) clockAt = { id: p.id, pos: p.pos, at: now, paused: p.paused };
     p.pos = clockAt.pos;
   }
-  const s = JSON.stringify({ play: p, typing: t && { id: t.id, label: t.label, secret: t.secret, numbers: t.numbers, live: !!t.live, text: t.secret ? "" : t.get() }, full: isFull(), tv, click: waitsForClick(), title: document.title.replace(/ \| MyTV$/, "") });
+  const s = JSON.stringify({ play: p, typing: t && { id: t.id, label: t.label, secret: t.secret, numbers: t.numbers, live: !!t.live, text: t.secret ? "" : t.get() }, file: wanted?.what, full: isFull(), tv, click: waitsForClick(), title: document.title.replace(/ \| MyTV$/, "") });
   if (s === last) return;
   last = s;
   call("state", mem.key, { page, state: JSON.parse(s) }).catch(() => { last = ""; });
@@ -175,8 +196,14 @@ const isOpen = () => [...document.querySelectorAll("dialog[open]")].at(-1);
 
 function act(w) {
   if (w.do === "code") return void showChip(w.name);
+  if (w.do === "added") {
+    awake();
+    if (wanted && wanted.what.into === w.into) return void wanted.done(w.result);
+    toast(`${w.from} added ${w.result.name}: ${w.result.added} channels`);
+    return void window.dispatchEvent(new Event("listadded"));
+  }
   if (w.do !== "joined" && w.do !== "left" && awake() && w.do !== "type") return; // it only wakes up the screen
-  if (w.do === "joined") { hideChip(); toast(`${w.name} is now a remote for this screen`); if (box) connected(box); return; }
+  if (w.do === "joined") { hideChip(); toast(`${w.name} is now a remote for this screen`); if (box) wanted ? box.close() : connected(box); return; }
   if (w.do === "left") { toast(`${w.name} is no longer a remote`); if (box?.querySelector(".rows")) phones.length ? connected(box) : showCode(box); return; }
   setPhoned(true);
   if (w.v === "full") {

@@ -134,7 +134,7 @@ For posters, descriptions and episode names, make a free API key at [themoviedb.
 
 ### USB drives and a NAS
 
-**Settings**, **USB and NAS** shows every USB drive that is plugged in. Press **Add films or shows** next to it and choose the folder. For a NAS, press **Connect a NAS**, enter its address (for example `192.168.1.20`) and the user name and password of the NAS, and choose a shared folder. The NAS must have SMB (Windows file sharing) switched on, version 2 or 3; nearly every NAS has.
+**Settings**, **USB and NAS** shows every USB drive that is plugged in. Press **Add films or shows** next to it and choose the folder, or **Add live TV** to take a list of channels (M3U file) from it. For a NAS, press **Connect a NAS**, enter its address (for example `192.168.1.20`) and the user name and password of the NAS, and choose a shared folder. The NAS must have SMB (Windows file sharing) switched on, version 2 or 3; nearly every NAS has.
 
 - When a drive is unplugged or the NAS is off, its films stay in the list, with everyone's place in them. They play again as soon as it is back, and MyTV then looks for new files by itself.
 - On a TV box, MyTV only reads USB drives and a NAS. You can pull out a USB drive at any time, but recordings and moved videos can't be saved on them.
@@ -144,7 +144,10 @@ For posters, descriptions and episode names, make a free API key at [themoviedb.
 
 Settings, **Add IPTV**. Use what your provider gave you:
 
-- **M3U playlist**: an address or a file. The TV guide in the playlist is used by itself.
+- **M3U playlist**: an address or a file. The TV guide in the playlist is used by itself. The file can come from:
+  - **This device**: the computer, phone or tablet where you have MyTV open.
+  - **USB drive or folder**: a drive in the computer or TV box that runs MyTV, a NAS, or a folder there. MyTV keeps a copy, so you can take the drive out again.
+  - **Your phone as the remote**: while **Add IPTV** is open on the TV, the remote on the phone shows **Choose the file**. In the channel list on the phone, **Add channels** always works. An administrator has to be signed in on the TV.
 - **Xtream login**: server address, username and password. The guide comes along.
 
 You can enter another XMLTV guide address if the provider has none. Channels and guide refresh twice a day. MyTV contains no channels; use a subscription or playlist that you may watch.
@@ -153,7 +156,7 @@ You can enter another XMLTV guide address if the provider has none. Channels and
 
 Press **Edit** next to a list in Settings:
 
-- **Add more channels**: choose one or more M3U files, or an address. MyTV checks every channel and skips the ones that are already in the list.
+- **Add more channels**: choose M3U files from this device, a USB drive or the phone that is the remote, or enter an address. MyTV checks every channel and skips the ones that are already in the list.
 - **Merge other lists into this one**: tick the lists. You see how many of their channels are already there. Double channels go away, and favourites, reminders and recordings stay.
 - **What is in it** shows what you put together. You can make a part a separate list again, or take it out.
 
@@ -231,6 +234,17 @@ The very first time, you make the administrator account. After that, every compu
 The TV box itself stays signed in. For another screen that you use as a TV, such as a PC on a projector, tick **This is my TV** when you sign in, or later in Settings, **This screen**. It then stays signed in too, also after standby or a restart.
 
 Anyone at the TV box can choose a person who is let in without a password there. Turn that off for the administrator if children use the TV.
+
+### Forgot your password
+
+On the computer that MyTV runs on, you can choose a new password without knowing the old one. MyTV can stay on. It asks whose password it is, and everyone signed in with that account has to sign in again.
+
+- **TV box**: `sudo mytv-password`, over SSH or on the Linux screen (Ctrl+Alt+F2).
+- **Windows**: open PowerShell in the MyTV folder and type `.\start.bat --password`.
+- **Linux and macOS**: `bash start.sh --password`
+- **Docker**: `docker compose exec mytv python run.py --password`
+
+`sudo` asks for the password of your Linux account, the one you chose when you installed Debian. That is another password than the one of MyTV, so keep it somewhere safe.
 
 ## Your own posters and banners
 
@@ -316,17 +330,14 @@ A mini PC that turns on, starts MyTV full screen and shows nothing else. This er
 1. Download the "netinst" image of [Debian 13](https://www.debian.org/distrib/netinst) (amd64) and write it to a USB stick, for example with Rufus. Start the mini PC from the stick.
 2. In the installer, choose your own keyboard and leave the **root password empty**, so your account can manage the computer. At **Software selection**, turn every desktop off and leave **SSH server** and **standard system utilities** on.
 3. Log in on the mini PC and type `ip a` to see its address, for example 192.168.1.30.
-4. On your Windows PC, open PowerShell in the MyTV folder and send the package (use your own name and address):
+4. Type this on the mini PC, or from your own computer after `ssh mo@192.168.1.30` (use your own name and address):
 
-        scp mytv.zip mo@192.168.1.30:
-        ssh mo@192.168.1.30
-
-5. Then, on the mini PC:
-
-        sudo apt install -y unzip
-        unzip -o mytv.zip
+        sudo apt install -y git
+        git clone https://github.com/moxas25/mytv
         sudo bash mytv/box/install.sh
         sudo reboot
+
+   With an AMD processor, also run `sudo apt install -y firmware-amd-graphics` before the restart.
 
 What you get:
 
@@ -337,7 +348,13 @@ What you get:
 - Anyone at the TV can turn it off and change the wifi, also without signing in.
 - Ctrl+Alt+F2 gives the ordinary Linux screen, Ctrl+Alt+F1 goes back.
 
-To update, do steps 4 and 5 again. Films, accounts and settings stay. To see what happened after a problem: `journalctl -u mytv -u mytv-screen`.
+To update, type this in the `mytv` folder on the mini PC. Films, accounts and settings stay.
+
+        git pull
+        sudo bash box/install.sh
+        sudo reboot
+
+Forgot your MyTV password? Type `sudo mytv-password`. To see what happened after a problem: `journalctl -u mytv -u mytv-screen`.
 
 These functions are off on an ordinary computer, so nobody can shut down your PC from a phone.
 

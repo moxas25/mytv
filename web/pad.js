@@ -65,6 +65,30 @@ box.addEventListener("input", () => {
 });
 const type = h("form", { className: "type", hidden: true, onsubmit: e => { e.preventDefault(); clearTimeout(later); byHand = false; if (boxFor !== null) send({ do: "done", v: box.value, id: boxFor }); box.blur(); paint(); } }, h("label", null, h("span", { className: "small quiet" }), box), h("button", { className: "btn main" }, "Done"));
 
+// ---- a list of channels from this phone
+
+let into = null;
+const files = h("input", { type: "file", hidden: true, onchange: async () => { // without a kind: phones don't always know what an M3U is
+  const f = files.files[0], to = into;
+  files.value = "";
+  if (!f || !link) return;
+  const say = t => { sent.textContent = saidList.textContent = t; };
+  for (const b of [give, give2]) b.disabled = true;
+  say(`Sending ${f.name}`);
+  try {
+    if (f.size > 60e6) throw new Error("This file is too big for a list of channels.");
+    const r = await call("playlist", link.key, { name: f.name.replace(/\.m3u8?$/i, ""), content: await f.text(), into: to });
+    say(""); toast(to && !r.added ? "Nothing new, all channels are already in this list." : `${r.name} added: ${r.added} channel${r.added === 1 ? "" : "s"}`);
+    if (!sheet.hidden) openList();
+  } catch (e) { say(e.message); }
+  for (const b of [give, give2]) b.disabled = false;
+} });
+const chooseFor = to => { into = to; files.click(); };
+const sent = h("p", { className: "small", role: "status" }), saidList = h("p", { className: "small", role: "status" });
+const wish = h("span"), give = h("button", { type: "button", className: "btn main", onclick: () => chooseFor(S.file?.into || null) }, "Choose the file");
+const sending = h("section", { className: "sendfile", hidden: true }, h("div", null, h("b", null, "Send an M3U file"), h("div", { className: "small quiet" }, wish), sent), give, files);
+const give2 = h("button", { type: "button", className: "btn", onclick: () => chooseFor(null) }, icon("plus"), "Add channels");
+
 let wasOn = false;
 const keys = h("button", { type: "button", className: "pk word", onpointerdown: () => { wasOn = document.activeElement === box; }, onclick: () => { // a normal click: only then a phone lets a page open its keyboard
   byHand = !wasOn; wasOn = false;
@@ -80,7 +104,7 @@ const media = h("div", { className: "media" }, back10, chDown, playing, fwd10, c
 const mini = small("mini", "Minimize", { do: "play", v: "mini" }), full = small("full", "Full screen", { do: "play", v: "full" }), low = h("div", { className: "low" }, volume, mini, full);
 const pad = h("div", { className: "pad" },
   h("header", null, h("div", { className: "whereto" }, dot, where), h("button", { type: "button", className: "btn", onclick: () => { call("leave", link.key, {}).catch(() => {}); ended(""); } }, "Disconnect")),
-  h("section", { className: "on" }, title, sub, line), type,
+  h("section", { className: "on" }, title, sub, line), sending, type,
   h("div", { className: "ring" }, arrow("Up", "up", "Up"), arrow("Left", "left", "Left"), arrow("Right", "right", "Right"), arrow("Down", "down", "Down"), key("OK", "OK", { do: "key", v: "Enter" }, { cls: "ok wide" })),
   h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), plain("live", "Live TV", () => { if (!S.play?.live) send({ do: "go", v: "live" }); openList(); }), keys),
   media, low);
@@ -107,6 +131,9 @@ function paint() {
   clicked = !!S.click;
   volume.style.setProperty("--vol", p && !p.muted ? p.vol : 0);
   type.hidden = !t && !byHand;
+  if (sending.hidden !== !S.file) sent.textContent = "";
+  sending.hidden = !S.file;
+  wish.textContent = S.file ? `The ${S.tv ? "TV" : "screen"} waits for ${S.file.into ? `channels for ${S.file.label}` : S.file.label}.` : "";
   if (t && t.id !== boxFor) {
     const early = wants && box.value; // typed before the screen had a field for it
     boxFor = t.id; wants = 0;
@@ -134,8 +161,9 @@ setInterval(tick, 500);
 const pickList = h("select", { "aria-label": "Which channels", onchange: () => { store.set("padlist", pickList.value); load(); } });
 const find = h("input", { type: "search", placeholder: "Find a channel", "aria-label": "Find a channel", autocomplete: "off", oninput: () => { clearTimeout(find.t); find.t = setTimeout(load, 250); } });
 const rows = h("div", { className: "chrows" }), said = h("p", { className: "quiet", role: "status" }), scroll = h("div", { className: "chscroll" }, rows, said);
+const more = h("div", { className: "chmore", hidden: true }, give2, saidList);
 const sheet = h("div", { className: "chsheet", hidden: true, role: "dialog", "aria-label": "Channels" },
-  h("header", null, h("h1", null, "Channels"), h("button", { type: "button", className: "btn", onclick: () => closeList() }, "Close")), h("div", { className: "chpick" }, pickList, find), scroll);
+  h("header", null, h("h1", null, "Channels"), h("button", { type: "button", className: "btn", onclick: () => closeList() }, "Close")), h("div", { className: "chpick" }, pickList, find), more, scroll);
 let run = 0, stopMore = null, asked = 0;
 const markHere = () => { const on = S.play?.live ? S.play.ch : asked; for (const r of rows.children) { r.classList.toggle("here", +r.dataset.id === on); r.setAttribute("aria-current", String(+r.dataset.id === on)); } };
 
@@ -145,7 +173,8 @@ async function openList() {
   if (!guarded) { guarded = true; history.pushState({ stay: 1 }, ""); } // swiping back closes the list
   said.textContent = "";
   try {
-    const l = await call("lists", link.key), want = store.get("padlist", "");
+    const l = await call("lists", link.key); more.hidden = !l.can_add;
+    const want = store.get("padlist", "");
     pickList.replaceChildren(...[h("option", { value: "" }, `All channels (${l.folders.reduce((n, f) => n + f.count, 0)})`), l.favs > 0 && h("option", { value: "*" }, `Favourites (${l.favs})`),
       l.folders.length > 1 && h("optgroup", { label: "Folders" }, l.folders.map(f => h("option", { value: `f:${f.id}` }, `${f.name} (${f.count})`))),
       l.groups.length > 1 && h("optgroup", { label: "Categories" }, l.groups.map(g => h("option", { value: `g:${g.name}` }, `${g.name} (${g.count})`)))].filter(Boolean));

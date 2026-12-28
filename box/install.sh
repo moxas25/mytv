@@ -63,6 +63,7 @@ B=/opt/mytv/box
 install -m 644 $B/mytv.service $B/mytv-screen.service $B/mytv-usb@.service $B/mytv-nas@.service /etc/systemd/system/
 install -D -m 644 $B/90-mytv-usb.rules /etc/udev/rules.d/90-mytv-usb.rules
 udevadm control --reload 2>/dev/null || true
+install -m 755 $B/password.sh /usr/local/bin/mytv-password
 install -m 644 $B/pam.conf /etc/pam.d/mytv-screen
 install -D -m 644 $B/polkit.rules /etc/polkit-1/rules.d/50-mytv.rules
 install -D -m 644 $B/browser-policy.json /etc/chromium/policies/managed/mytv.json
@@ -96,6 +97,8 @@ Done. Restart the mini PC with:   sudo reboot
 
 After that you only see MyTV. Put films in /srv/media/Films and shows in /srv/media/Shows,
 or plug in a USB drive or connect a NAS and choose the folders in Settings.
+
+Forgot your MyTV password? Type here, or over SSH:   sudo mytv-password
 
 If you ever need the ordinary Linux screen: Ctrl+Alt+F2. Back to MyTV: Ctrl+Alt+F1.
 T

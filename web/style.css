@@ -584,6 +584,15 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .saverpics .drop { display: grid; opacity: 1; top: 6px; left: auto; right: 6px; }
 
 /* ---- edit an IPTV list ---- */
+.listfile { display: grid; gap: 10px; }
+.fromwhere { display: grid; gap: 12px; }
+.fromwhere .addline { display: flex; flex-wrap: wrap; gap: 10px; }
+.sendline { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.sendline[hidden], .sendline:empty, .chosen:empty { display: none; }
+.sendline p { flex: 1 1 200px; margin: 0; }
+.chosen { display: flex; align-items: center; gap: 8px; margin: 0; overflow-wrap: anywhere; }
+.chosen .ic, .chosen svg { flex: none; color: var(--lamp); }
+.picker.tall { max-height: min(56vh, 460px); }
 .listedit { display: grid; gap: 28px; }
 .listedit section { display: grid; gap: 14px; margin: 0; padding: 0; }
 .listedit h3 { margin: 0; }
@@ -639,6 +648,9 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .chsheet h1 { font-size: 24px; }
 .chsheet .chpick { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 0 20px; }
 .chsheet .chpick > * { width: 100%; min-width: 0; }
+.chsheet .chmore { display: grid; gap: 6px; padding: 0 20px; }
+.chsheet .chmore[hidden] { display: none; }
+.chsheet .chmore .btn { justify-self: start; }
 .chscroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 0 20px max(20px, env(safe-area-inset-bottom)); }
 .chrows { display: grid; gap: 6px; }
 .chrows .chan { grid-template-columns: 56px minmax(0, 1fr); width: 100%; border: 0; color: inherit; font: inherit; text-align: left; -webkit-tap-highlight-color: transparent; }
@@ -656,6 +668,13 @@ dialog.saver { inset: 0; width: 100vw; height: 100dvh; max-width: none; max-heig
 .pad .line input { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; margin: 0; padding: 0; border: 0; background: linear-gradient(to right, var(--lamp) var(--at, 0%), var(--dusk-2) 0) center / 100% 4px no-repeat; }
 .pad .line input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--lamp); border: 0; }
 .pad .line input::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; background: var(--lamp); border: 0; }
+.sendfile { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-left: 3px solid var(--lamp); background: var(--dusk); }
+.sendfile[hidden] { display: none; }
+.pad:has(.sendfile:not([hidden])) .on { display: none; }
+.sendfile > div { min-width: 0; }
+.sendfile p, .chmore p { margin: 0; overflow-wrap: anywhere; }
+.sendfile p:empty, .chmore p:empty { display: none; }
+.sendfile .btn { flex: none; }
 .pad .type { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
 .pad .type label { display: grid; gap: 4px; margin: 0; }
 .pad .type input { width: 100%; user-select: text; -webkit-user-select: text; }
