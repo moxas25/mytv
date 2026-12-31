@@ -23,7 +23,7 @@ import psutil
 from . import db, ff
 
 log = logging.getLogger("mytv")
-SEG = 4                 # seconds per piece of a film
+SEG = 4                 # seconds per piece of a film that is copied; converted ones are cut where ff.video_encode puts a key frame
 AHEAD, RESUME = 45, 25  # pause ffmpeg when it is this many pieces ahead, continue below
 BEHIND = 150            # pieces kept behind the viewer
 VOD_IDLE, LIVE_IDLE = 90, 40
@@ -52,6 +52,7 @@ class Session:
         self.proc = None
         self.paused = self.dead = self.trimmed = False
         self.last_seg = 0       # last piece a viewer asked for
+        self.per = 1            # 2 when the pieces of a film are half as long
         self.restarts = 0
         self.started = 0.0
         self.err = open(self.dir / "ffmpeg.log", "ab")
@@ -81,11 +82,26 @@ class Session:
         except OSError:
             return ""
 
-    def wait_ready(self, seconds):
-        end = time.time() + seconds
+    def length(self) -> float:
+        """Seconds of video in the playlist now."""
+        try:
+            return sum(map(float, re.findall(r"#EXTINF:([\d.]+)", self.playlist.read_text("utf-8"))))
+        except OSError:
+            return 0.0
+
+    def wait_ready(self, seconds, at=0.0, more=0.0):
+        """Until there is something to play at `at`. A player that starts too early only looks again after a whole piece,
+        so give the next `more` seconds of video a moment too."""
+        end, extra = time.time() + seconds, None
         while time.time() < end:
             if self.playlist.exists():
-                return True
+                have = self.length()
+                if have >= at + more or self.proc.poll() is not None:
+                    return True
+                if have > at:
+                    extra = extra or time.time() + 1
+                    if time.time() > extra:
+                        return True
             if self.dead or (self.proc.poll() is not None and (self.kind == "file" or self.restarts >= 1)):
                 return self.playlist.exists()
             time.sleep(0.08)
@@ -114,12 +130,12 @@ class Session:
         if self.kind == "file":
             if self.proc.poll() is None:
                 ahead = self.made() - self.last_seg
-                if ahead > AHEAD:
+                if ahead > AHEAD * self.per:
                     self.pause(True)
-                elif ahead < RESUME:
+                elif ahead < RESUME * self.per:
                     self.pause(False)
             for f in list(self.dir.glob("s[0-9]*")):
-                if f.name[1:6].isdigit() and int(f.name[1:6]) < self.last_seg - BEHIND:
+                if f.name[1:6].isdigit() and int(f.name[1:6]) < self.last_seg - BEHIND * self.per:
                     f.unlink(missing_ok=True)
         elif self.proc.poll() is not None and self.viewers:
             # The provider dropped the connection. Pick the channel up again, more slowly each time.
@@ -210,6 +226,7 @@ def start_housekeeping():
     shutil.rmtree(db.TRANSCODES, ignore_errors=True)
     db.TRANSCODES.mkdir(parents=True, exist_ok=True)
     threading.Thread(target=_housekeeping, daemon=True).start()
+    threading.Thread(target=lambda: (ff.best_encoder(), ff.has_zscale()), daemon=True).start()  # so the first film doesn't have to wait for it
 
 
 def stop_all():
@@ -272,13 +289,14 @@ def play_file(item: dict, start: float, audio_index: int | None, quality: str, f
         cmd += ["-c:a", "copy"] if audio["codec"] == "aac" and copy else ["-c:a", "aac", "-ac", "2", "-b:a", "192k"]
     cmd += ["-c:v", "copy"] if copy else ff.video_encode(v, height)
     cmd += ["-sn", "-dn", "-map_metadata", "-1", "-map_chapters", "-1", "-max_muxing_queue_size", "2048",
-            *_hls_output(v["codec"] if copy else None), "-hls_time", str(SEG), "-hls_list_size", "0",
+            *_hls_output(v["codec"] if copy else None), "-hls_time", str(SEG if copy else 1), "-hls_list_size", "0",
             "-hls_playlist_type", "event", "-hls_flags", "temp_file", "index.m3u8"]
     s = Session("file", secrets.token_hex(8), cmd)
+    s.per = 1 if copy else 2
     with _lock:
         sessions[s.key] = s
     vid = _add_viewer(s)
-    if not s.wait_ready(40):
+    if not s.wait_ready(40, start - offset, 12 if copy else 2):
         text = s.log_text()
         stop(vid)
         log.warning("Could not play %s: %s", item["path"], text[-800:])

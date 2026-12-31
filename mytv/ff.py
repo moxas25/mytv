@@ -242,7 +242,8 @@ def video_encode(video: dict, height: int, live=False) -> list[str]:
     enc = best_encoder()
     return ["-vf", ",".join(filters), *ENCODERS[enc], "-profile:v", "high" if enc != "h264_amf" else "main",
             "-b:v", f"{mbit}M", "-maxrate", f"{mbit * 1.25}M", "-bufsize", f"{mbit * 2}M",
-            "-force_key_frames", f"expr:gte(t,n_forced*{2 if live else 4})"]
+            # Pieces of two seconds. A film starts with four of one second, so the picture is there sooner.
+            "-force_key_frames", "expr:gte(t,n_forced*2)" if live else "expr:if(lt(n_forced,4),gte(t,n_forced),gte(t,(n_forced-2)*2))"]
 
 
 def frame(path: str, at: float, out: str) -> bool:

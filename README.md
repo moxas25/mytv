@@ -229,7 +229,7 @@ You choose this when you add someone in Settings, **People**.
 
 ### Signing in
 
-The very first time, you make the administrator account. After that, every computer and tablet shows the sign in page when you open MyTV. A phone first asks if you want to watch or use it as the remote. Reloading the page does not ask again, half an hour away from MyTV does. A phone that is connected as the remote keeps working as the remote.
+The very first time, you make the administrator account. After that, every computer and tablet shows the sign in page when you open MyTV. A phone first asks if you want to watch or use it as the remote, and stays signed in when you leave **Keep me signed in** ticked. Turn that off on a phone that others use too. On other devices, reloading the page does not ask again, half an hour away from MyTV does. A phone that is connected as the remote keeps working as the remote.
 
 The TV box itself stays signed in. For another screen that you use as a TV, such as a PC on a projector, tick **This is my TV** when you sign in, or later in Settings, **This screen**. It then stays signed in too, also after standby or a restart.
 
@@ -291,7 +291,7 @@ Skipping intros by itself and the question if you are still watching can be chan
 
 ## Your phone as the remote
 
-On a phone, MyTV starts with a choice: **Watch here** or **Use as remote**.
+On a phone, MyTV starts with a choice: **Watch here** or **Use as remote**. The next time it opens where you were. To change: **Watch here** at the top of the remote, or **Use as remote** in the menu under your name.
 
 1. Choose **Use as remote**, then **Sign in**. You see the screens on your network that have MyTV open, with their IP address.
 2. Tap your screen. It shows a code in the corner for a minute, also in the middle of a film. Type that code on your phone. A screen where you are signed in with the same name connects right away, without a code.
@@ -302,7 +302,7 @@ Your phone now has arrows, OK, Back, volume, play and pause, 10 seconds back and
 
 - **One screen only.** A code belongs to the screen that shows it. It works once and for 10 minutes, so you never control someone else's TV by accident. More phones can control the same screen: choose the remote again, then **Another phone**.
 - **Guests only when you want it.** Someone without an account can't see your screens or make a code appear. They need the code that you open on the TV. A phone can do everything that the person signed in on that screen can do, like any other remote.
-- **It stays connected.** Lock your phone, close the page, restart MyTV or the computer: choose **Use as remote** again and it goes on. Only **Disconnect**, on the phone or on the screen, ends it. A phone that was not used for 30 days is forgotten.
+- **It stays connected.** Lock your phone, close the page, restart MyTV or the computer: open MyTV on the phone and the remote is there again. Only **Disconnect**, on the phone or on the screen, ends it. A phone that was not used for 30 days is forgotten.
 - **Lost it anyway?** You never need the TV itself to get back: choose your screen on the phone again. A guest without an account needs a new code from the TV. A screen that has a working remote at that moment does not show a code when someone else asks.
 - **Channels** (or **Live TV**) shows the channel list on the phone, with what is on now. Scroll, choose a category or your favourites, and tap a channel: the TV switches while the list stays open. **Ch** up and down go on in the list you chose from.
 - **Keyboard** opens the keyboard of your phone. What you type goes into the field that is selected on the screen, for example your name and password. When there is no field, it searches.

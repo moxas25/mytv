@@ -17,7 +17,7 @@ import { applyLayout, layout, onLayout, otherRow, tvHome, tvMode } from "./tvmod
 import { applyTheme, themePanel } from "./theme.js";
 import { addressPanel, pill, showAddress as drawAddress } from "./address.js";
 import { face, pickFace, whoPage } from "./who.js";
-import { paired } from "./pair.js";
+import { paired, use } from "./pair.js";
 import { editList } from "./sources.js";
 import { LIST_TYPES, listName, pickOnServer, sources } from "./pick.js";
 import { openRemote, phoneSized, remoteBtn, resumeRemote, setRemoteTv } from "./remote.js";
@@ -121,6 +121,8 @@ setInterval(stay, 30000);
 document.addEventListener("visibilitychange", stay);
 
 async function start() {
+  const toRemote = new URLSearchParams(location.search).get("to") === "remote"; // came here from the remote, to sign in
+  if (phoneSized() && !toRemote && use.get() === "remote" && paired.get()) return location.replace("remote.html");
   let r = await api("me").catch(e => ({ error: e.message }));
   if (!r.error && !r.tv && r.user && !asked) { await api("logout", {}).catch(() => null); r = await api("me").catch(e => ({ error: e.message })); }
   if (!r.error) asked = true;
@@ -139,10 +141,10 @@ async function start() {
     else if (fresh && screen.start && r.user?.id !== screen.start && await api("who", { id: screen.start }).catch(() => null)) r = await api("me"); // the usual person of this screen
     screen = r.screen || screen; avatars = r.avatars || [];
   }
-  me = r.user || null;
-  const toRemote = new URLSearchParams(location.search).get("to") === "remote"; // came here from the remote, to sign in
-  if (me) { stillHere(); watchHere = false; }
-  if (me && !tv && isTv()) api("stay", { on: true }).catch(() => {});
+  const phone = !r.error && !tv && phoneSized() && !r.setup, first = phone && !toRemote && !watchHere && use.get() !== "watch"; // still has to choose
+  me = !first && r.user || null;
+  if (me) { stillHere(); watchHere = false; if (phone && !toRemote) use.set("watch"); }
+  if (me && !tv && isTv()) await api("stay", { on: true }).catch(() => {});
   if (me && toRemote) return location.replace("remote.html");
   window.isAdmin = !!me?.is_admin;
   if (me) {
@@ -165,21 +167,20 @@ async function start() {
   if (me) return route();
   closePlayer();
   if (r.error) return main.replaceChildren(gate("MyTV", r.error, h("button", { className: "btn main", id: "retry", type: "button", onclick: start }, "Try again")));
-  const phone = !tv && phoneSized() && !r.setup;
-  if (phone && !toRemote && !watchHere) return main.replaceChildren(gate("MyTV", "What do you want to do?", h("div", { className: "choices" },
+  if (first) return main.replaceChildren(gate("MyTV", "What do you want to do?", h("div", { className: "choices" },
     choice("play", "Watch here", "Sign in and watch on this phone", () => { watchHere = true; start(); }),
-    choice("remote", "Use as remote", paired.get() ? `Connected to ${paired.get().name}` : "Control MyTV on your TV or computer", "remote.html"))));
+    choice("remote", "Use as remote", paired.get() ? `Connected to ${paired.get().name}` : "Control MyTV on your TV or computer", () => location.replace("remote.html")))));
   const name = h("input", { name: "username", autocomplete: "username", required: true, maxLength: 40, autocapitalize: "none" });
   const pw = h("input", { name: "password", type: "password", autocomplete: r.setup ? "new-password" : "current-password", required: true, minLength: r.setup ? 6 : 1 });
-  const keep = h("input", { type: "checkbox", "data-skip": "", checked: store.get("stay", tvMode() || remote()) }), big = !tv && !toRemote && !phoneSized();
+  const keep = h("input", { type: "checkbox", "data-skip": "", checked: store.get("stay", tvMode() || remote() || phoneSized()) }), big = !tv && (!toRemote || phoneSized());
   main.replaceChildren(gate("MyTV", r.setup ? "Welcome. Make the first account; it manages this server." : toRemote ? "Sign in to use this phone as the remote." : "Sign in to watch.",
     form(r.setup ? "Create account" : "Sign in", async () => {
       await api(r.setup ? "setup" : "login", { name: name.value, password: pw.value });
       if (big) store.set("stay", keep.checked);
       await start();
     }, h("label", null, "Name", name), h("label", null, "Password", pw, r.setup && h("span", { className: "small" }, "At least 6 characters")),
-      big && h("label", { className: "check" }, keep, h("span", null, "This is my TV", h("span", { className: "small", style: { display: "block" } }, "It stays signed in, also after standby")))),
-    !tv && h("p", { style: { margin: "26px 0 0" } }, phone && !toRemote ? h("button", { type: "button", className: "link", onclick: () => { watchHere = false; start(); } }, "Back") : h("a", { className: "link", href: "remote.html" }, toRemote ? "Back" : "Use this device as a remote")),
+      big && h("label", { className: "check" }, keep, h("span", null, phoneSized() ? "Keep me signed in" : "This is my TV", h("span", { className: "small", style: { display: "block" } }, phoneSized() ? "Only on your own phone" : "It stays signed in, also after standby")))),
+    !tv && h("p", { style: { margin: "26px 0 0" } }, phone && !toRemote ? h("button", { type: "button", className: "link", onclick: () => { watchHere = false; use.set(null); start(); } }, "Back") : h("a", { className: "link", href: "remote.html" }, toRemote ? "Back" : "Use this device as a remote")),
     tv && h("div", { className: "boxbtns" }, h("button", { className: "btn", type: "button", onclick: openRemote }, icon("remote"), "Phone as remote"), h("button", { className: "btn", type: "button", onclick: () => wifiMenu(dialog, form) }, icon("wifi"), "Wifi"), h("button", { className: "btn", type: "button", onclick: () => powerMenu(dialog) }, icon("power"), "Turn off"))));
   name.focus();
 }
@@ -198,10 +199,10 @@ async function switchPerson() {
 }
 const paintMe = () => meBtn.replaceChildren(face(me), h("span", null, me.name));
 function meMenu() {
-  const d = dialog(me.name, h("div", { className: "powers" }, [...(isMini() ? [["play", "Back to the video", grow]] : []), ["shows", "Switch person", switchPerson], ["clock", "History", () => { location.hash = "#/history"; }], ["remote", "Phone as remote", openRemote], ["gear", "Settings", () => { location.hash = "#/settings"; }], ["back", "Sign out", signOut]].map(([ic, l, fn]) =>
+  const d = dialog(me.name, h("div", { className: "powers" }, [...(isMini() ? [["play", "Back to the video", grow]] : []), ["shows", "Switch person", switchPerson], ["clock", "History", () => { location.hash = "#/history"; }], phoneSized() ? ["remote", "Use as remote", () => location.replace("remote.html")] : ["remote", "Phone as remote", openRemote], ["gear", "Settings", () => { location.hash = "#/settings"; }], ["back", "Sign out", signOut]].map(([ic, l, fn]) =>
     h("button", { className: "btn", type: "button", onclick: () => { d.close(); fn(); } }, icon(ic), l))));
 }
-async function signOut() { await api("logout", {}).catch(() => null); me = null; history.replaceState(null, "", "#/"); start(); }
+async function signOut() { use.set(null); await api("logout", {}).catch(() => null); me = null; history.replaceState(null, "", "#/"); start(); }
 const gate = (t, text, ...kids) => h("div", { className: "gate" }, h("div", null, h("h1", { className: "brand" }, t), h("p", { className: "quiet" }, text), ...kids));
 
 /** A form with one main button, that shows what went wrong above it. */
@@ -707,7 +708,7 @@ function screenPanel() {
     return h("div", { className: "rows" },
       h("div", { className: "wide-only" }, row("Layout", "TV mode has icons on the left and is made for a remote", choice(layout(), [["top", "Menu on top"], ["tv", "TV mode"]], async v => { store.set("layout", v); applyLayout(); document.documentElement.classList.toggle("remote", remote()); await route(); main.querySelector(".wide-only [aria-pressed=true]")?.focus(); }))),
       row("When it turns on", "Live TV opens on the channel you watched last", choice(store.get("start", "home"), [["home", "Home"], ["live", "Live TV"]], v => store.set("start", v))),
-      !tv && !phoneSized() && flip("This is my TV", "It stays signed in, also after standby or a restart. Anyone at this screen can then use your account.", isTv(), v => { store.set("stay", v); api("stay", { on: v }).catch(e => toast(e.message)); }),
+      !tv && flip(phoneSized() ? "Keep me signed in" : "This is my TV", phoneSized() ? "MyTV doesn't ask for your password again on this phone. Turn this off on a phone that others use too." : "It stays signed in, also after standby or a restart. Anyone at this screen can then use your account.", isTv(), v => { store.set("stay", v); api("stay", { on: v }).catch(e => toast(e.message)); }),
       tv && me.is_admin && flip("Ask who is watching when it turns on", "Everyone picks their own name. When this is off, it starts with one person.", !!screen.ask, v => save({ ask: v })),
       tv && me.is_admin && !screen.ask && row("Starts with", screen.people?.length > 1 ? "" : "Others can be chosen here after they signed in on this screen once", who),
       tv && screen.ask && flip("Let me in without my password", `On this screen, anyone can then choose ${me.name}.`, !!screen.open, v => save({ open: v })),

@@ -1,7 +1,7 @@
 // The phone as a remote: the page with the buttons.
 import { h, icon, api, channelQuery, clock, endless, flag, hms, logo, store, toast, opened, isTv } from "./lib.js";
 import "./theme.js";
-import { call, join, paired, poll, waysIn } from "./pair.js";
+import { call, join, paired, poll, use, waysIn } from "./pair.js";
 
 const main = document.getElementById("main");
 let clicked = false, link = null, S = {}, here = true, ear = null;
@@ -103,7 +103,7 @@ const chans = plain("list", "Channels", () => openList());
 const media = h("div", { className: "media" }, back10, chDown, playing, fwd10, chUp, next, chans), volume = h("div", { className: "volume" }, softer, mute, louder);
 const mini = small("mini", "Minimize", { do: "play", v: "mini" }), full = small("full", "Full screen", { do: "play", v: "full" }), low = h("div", { className: "low" }, volume, mini, full);
 const pad = h("div", { className: "pad" },
-  h("header", null, h("div", { className: "whereto" }, dot, where), h("button", { type: "button", className: "btn", onclick: () => { call("leave", link.key, {}).catch(() => {}); ended(""); } }, "Disconnect")),
+  h("header", null, h("div", { className: "whereto" }, dot, where), h("button", { type: "button", className: "btn", onclick: () => { use.set("watch"); location.replace("./"); } }, "Watch here"), h("button", { type: "button", className: "btn", onclick: () => { call("leave", link.key, {}).catch(() => {}); ended(""); } }, "Disconnect")),
   h("div", { className: "stage" }, h("section", { className: "on" }, title, sub, line), sending, type),
   h("div", { className: "ring" }, arrow("Up", "up", "Up"), arrow("Left", "left", "Left"), arrow("Right", "right", "Right"), arrow("Down", "down", "Down"), key("OK", "OK", { do: "key", v: "Enter" }, { cls: "ok wide" })),
   h("div", { className: "words" }, small("back", "Back", { do: "key", v: "Back" }), small("home", "Home", { do: "go", v: "home" }), small("search", "Search", { do: "go", v: "search" }), plain("live", "Live TV", () => { if (!S.play?.live) send({ do: "go", v: "live" }); openList(); }), keys),
@@ -247,7 +247,7 @@ window.addEventListener("popstate", () => { if (!guarded) return; guarded = fals
 
 function ended(why = "The connection with the screen has ended.") {
   link = null; queue.length = 0; ear?.abort(); closeList();
-  paired.set(null);
+  paired.set(null); use.set(null);
   ask(why);
 }
 function ask(why) {
@@ -255,7 +255,7 @@ function ask(why) {
     why && h("p", { className: "quiet" }, why), waysIn(begin), h("p", null, h("a", { className: "link", href: "./" }, "Back to MyTV")))));
 }
 function begin() {
-  link = paired.get(); S = {}; here = true;
+  link = paired.get(); S = {}; here = true; use.set("remote");
   main.replaceChildren(pad, sheet);
   paint(); listen();
 }

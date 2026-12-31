@@ -30,6 +30,9 @@ export async function poll(path, key, signal, ms, more) {
 /** The screen that this device is the remote of: {key, name}. */
 export const paired = { get: () => store.get("pad", null), set: v => store.set("pad", v) };
 
+/** What this phone was used for last, "watch" or "remote", so that it opens there again. */
+export const use = { get: () => store.get("use", null), set: v => store.set("use", v) };
+
 export const join = code => become("join", { code });
 async function become(how, what) {
   const old = paired.get(), r = await call(how, null, what);
